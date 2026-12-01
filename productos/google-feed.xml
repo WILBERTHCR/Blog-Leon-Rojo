@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+<channel>
+<title>Leon Rojo - Quimicas Arji</title>
+<link>https://quimicasarji.com</link>
+<description>Productos Leon Rojo fabricados en Costa Rica</description>
+<item>
+<g:id>muriatico29-medio-litro</g:id>
+<g:item_group_id>muriatico29</g:item_group_id>
+<title>Ácido Muriático 29% Leon Rojo - 1/2 litro</title>
+<description>Ácido Muriático 29% León Rojo, fabricado en Costa Rica. Precio sugerido al público con IVA incluido. Pedidos por WhatsApp 8994-4763.</description>
+<link>https://quimicasarji.com/productos/acido-muriatico-29/</link>
+<g:image_link>https://quimicasarji.com/productos/img/acido-muriatico-29-leon-rojo-medio-litro.jpg</g:image_link>
+<g:availability>in_stock</g:availability>
+<g:price>700.00 CRC</g:price>
+<g:brand>Leon Rojo</g:brand>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+<g:mpn>muriatico29-medio-litro</g:mpn>
+<g:google_product_category>632</g:google_product_category>
+</item>
+<item>
+<g:id>muriatico29-litro</g:id>
+<g:item_group_id>muriatico29</g:item_group_id>
+<title>Ácido Muriático 29% Leon Rojo - Litro</title>
+<description>Ácido Muriático 29% León Rojo, fabricado en Costa Rica. Precio sugerido al público con IVA incluido. Pedidos por WhatsApp 8994-4763.</description>
+<link>https://quimicasarji.com/productos/acido-muriatico-29/</link>
+<g:image_link>https://quimicasarji.com/productos/img/acido-muriatico-29-leon-rojo-litro.jpg</g:image_link>
+<g:availability>in_stock</g:availability>
+<g:price>1190.00 CRC</g:price>
+<g:brand>Leon Rojo</g:brand>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+<g:mpn>muriatico29-litro</g:mpn>
+<g:google_product_category>632</g:google_product_category>
+</item>
+<item>
+<g:id>muriatico29-galon</g:id>
+<g:item_group_id>muriatico29</g:item_group_id>
+<title>Ácido Muriático 29% Leon Rojo - Galón</title>
+<description>Ácido Muriático 29% León Rojo, fabricado en Costa Rica. Precio sugerido al público con IVA incluido. Pedidos por WhatsApp 8994-4763.</description>
+<link>https://quimicasarji.com/productos/acido-muriatico-29/</link>
+<g:image_link>https://quimicasarji.com/productos/img/acido-muriatico-29-leon-rojo-galon.jpg</g:image_link>
+<g:availability>in_stock</g:availability>
+<g:price>2600.00 CRC</g:price>
+<g:brand>Leon Rojo</g:brand>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+<g:mpn>muriatico29-galon</g:mpn>
+<g:google_product_category>632</g:google_product_category>
+</item>
+</channel>
+</rss>

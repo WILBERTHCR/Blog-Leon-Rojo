@@ -438,6 +438,45 @@ if __name__ == '__main__':
     open(os.path.join(OUT, 'uso-de-imagenes', 'index.html'), 'w', encoding='utf-8').write(head('Uso de las fotos de productos León Rojo | Químicas Arji', 'Las fotos de productos León Rojo son propiedad de Químicas Arji WGAC S.A. Si querés usar alguna para vender o publicar nuestros productos, escribinos por WhatsApp.', lic_url, 'https://quimicasarji.com/productos/img/acido-muriatico-29-leon-rojo.jpg', '') + lic_body + FOOT)
     _php = open(os.path.join(ROOT, 'productos_resenas_php.tmpl'), encoding='utf-8').read()
     open(os.path.join(OUT, 'resenas.php'), 'w', encoding='utf-8').write(_php)
+    # Feed de Google Merchant (Shopping gratis) para productos con precio sugerido
+    import xml.sax.saxutils as _sx
+    SUF = {'galón': 'galon', 'galon': 'galon', 'litro': 'litro', '1/2 litro': 'medio-litro', '1/2litro': 'medio-litro'}
+    feed_items = []
+    for pid, slug in built.items():
+        f_ = ficha(pid)
+        precios_ = (f_ or {}).get('precios') or []
+        if not precios_:
+            continue
+        p_ = BYID[pid]
+        base = slug + '-leon-rojo'
+        url = f'https://quimicasarji.com/productos/{slug}/'
+        desc = f"{p_['n']} León Rojo, fabricado en Costa Rica. Precio sugerido al público con IVA incluido. Pedidos por WhatsApp 8994-4763."
+        for label, price in precios_:
+            suf = SUF.get(label.strip().lower(), '')
+            imgname = f'{base}-{suf}' if suf else base
+            if not os.path.exists(os.path.join(OUT, 'img', imgname + '.jpg')):
+                imgname = base
+            img = f'https://quimicasarji.com/productos/img/{imgname}.jpg'
+            iid = f'{pid}-{suf or "base"}'
+            feed_items.append(f"""<item>
+<g:id>{iid}</g:id>
+<g:item_group_id>{pid}</g:item_group_id>
+<title>{_sx.escape(p_['n'] + ' Leon Rojo - ' + label)}</title>
+<description>{_sx.escape(desc)}</description>
+<link>{url}</link>
+<g:image_link>{img}</g:image_link>
+<g:availability>in_stock</g:availability>
+<g:price>{price}.00 CRC</g:price>
+<g:brand>Leon Rojo</g:brand>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+<g:mpn>{iid}</g:mpn>
+<g:google_product_category>632</g:google_product_category>
+</item>""")
+    feed = ('<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n<channel>\n'
+            '<title>Leon Rojo - Quimicas Arji</title>\n<link>https://quimicasarji.com</link>\n'
+            '<description>Productos Leon Rojo fabricados en Costa Rica</description>\n' + '\n'.join(feed_items) + '\n</channel>\n</rss>\n')
+    open(os.path.join(OUT, 'google-feed.xml'), 'w', encoding='utf-8').write(feed)
     json.dump({u: v for u, v in IMAGES.items() if u != '_'}, open(os.path.join(OUT, 'images.json'), 'w', encoding='utf-8'), ensure_ascii=False)
     json.dump([f'https://quimicasarji.com/productos/{s}/' for s in hubs + list(built.values())], open(os.path.join(OUT, 'urls.json'), 'w'))
     print('ok', len(built), list(built.values()))
