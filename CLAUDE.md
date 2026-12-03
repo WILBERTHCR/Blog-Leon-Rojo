@@ -27,3 +27,9 @@ El servidor (cPanel) hace `git pull` cada hora y copia `blog/`, `redes/`, `produ
 - No inventar propiedades, certificaciones, precios ni reseñas. Presentaciones: solo las de `productos.md`. En publicidad se dice "litro" y "galón" (no ml).
 - Productos marcados como uso profesional (Formalina, Bicromato) no se promocionan en el blog.
 - Contacto: WhatsApp 8994-4763, tel. 2250-2064.
+
+## Catálogo para las tablets (catalogo.quimicasarji.com)
+- `catalogo-app/` — app del Catálogo LEON ROJO 2026 que usan los agentes de ventas en sus tablets (funciona sin señal). `deploy.sh` la copia cada hora a la carpeta del subdominio `catalogo.quimicasarji.com`.
+- Archivos: `index.html` (productos en `const PRODUCTOS`, subcategorías en `const SUBS`, enlaces a la web en `const WEB` y QR en `const QRS`), `img/` (fotos), `sw.js` (guarda todo en la tablet), `manifest.json` e íconos.
+- **Cada vez que cambie algo, subir la versión en `sw.js` (`const VERSION`)**; si no, las tablets siguen mostrando la versión guardada. Si se agrega una foto en `img/`, agregarla también a la lista `BASE` de `sw.js`.
+- Sin precios ni costos en el catálogo. No inventar presentaciones ni usos: usar solo lo que el usuario confirmó.

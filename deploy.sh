@@ -27,3 +27,7 @@ fi
 cp -f redes/icons/favicon.ico "$HOME/public_html/favicon.ico" 2>/dev/null
 [ -f site/robots.txt ] && cp -f site/robots.txt "$HOME/public_html/robots.txt"
 [ -f site/data.js ] && cp -f site/data.js "$HOME/public_html/data.js"
+# Catálogo LEON ROJO para las tablets de los agentes (catalogo.quimicasarji.com)
+for D in "$HOME/catalogo.quimicasarji.com" "$HOME/public_html/catalogo.quimicasarji.com"; do
+  [ -d "$D" ] && [ -f catalogo-app/index.html ] && cp -rf catalogo-app/. "$D/"
+done

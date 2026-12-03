@@ -1,0 +1,9 @@
+# Catálogo LEON ROJO: tipos de archivo para que Chrome lo instale como app
+AddType application/manifest+json .json .webmanifest
+AddType image/webp .webp
+AddType text/javascript .js
+<IfModule mod_headers.c>
+  <FilesMatch "^(sw\.js|index\.html)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
