@@ -90,7 +90,11 @@ function exigirLock(array $p, string $nombre): void {
 }
 function movimientos(array $p): array {
     if (!$p['move_ids_without_package']) return [];
-    $ms = ex('stock.move', 'read', [$p['move_ids_without_package']], ['fields' => ['product_id', 'product_uom_qty', 'quantity_done', 'x_alisto_marcado', 'product_uom', 'state']]);
+    $ms = ex('stock.move', 'read', [$p['move_ids_without_package']], ['fields' => ['product_id', 'product_uom_qty', 'quantity_done', 'x_alisto_marcado', 'product_uom', 'state', 'sale_line_id']]);
+    $sl = array_values(array_unique(array_filter(array_map(fn($m) => m2oid($m['sale_line_id']), $ms))));
+    $desc = $sl ? array_column(ex('sale.order.line', 'read', [$sl], ['fields' => ['discount']]), 'discount', 'id') : [];
+    foreach ($ms as &$m) $m['bonif'] = (($desc[m2oid($m['sale_line_id'])] ?? 0) >= 99.9);
+    unset($m);
     return array_values(array_filter($ms, fn($m) => !in_array($m['state'], ['done', 'cancel'], true)));
 }
 function ahora(): string { return gmdate('Y-m-d H:i:s'); }
@@ -157,10 +161,14 @@ case 'pedido':
     $lineas = [];
     foreach ($ms as $m) {
         $pr = $prods[m2oid($m['product_id'])] ?? [];
-        $lineas[] = ['move' => $m['id'], 'cod' => $pr['default_code'] ?: '', 'nom' => $pr['name'] ?? m2o($m['product_id']),
+        $lineas[] = ['move' => $m['id'], 'bonif' => $m['bonif'], 'prod' => m2oid($m['product_id']), 'cod' => $pr['default_code'] ?: '', 'nom' => $pr['name'] ?? m2o($m['product_id']),
             'foto' => $pr['image_128'] ?: null, 'ped' => $m['product_uom_qty'], 'unidad' => m2o($m['product_uom']),
             'alist' => $m['x_alisto_marcado'] ? $m['quantity_done'] : null];
     }
+    $orden = [];
+    foreach ($lineas as $l) if (!$l['bonif']) { $orden[] = $l; foreach ($lineas as $b) if ($b['bonif'] && $b['prod'] === $l['prod']) $orden[] = $b; }
+    foreach ($lineas as $b) if ($b['bonif'] && !in_array($b, $orden, true)) $orden[] = $b;
+    $lineas = $orden;
     $dirPartes = array_filter([trim(($pa['street'] ?? '') . ' ' . ($pa['street2'] ?? ''))]);
     $lugar = array_filter([m2o($pa['neighborhood_id'] ?? false), m2o($pa['district_id'] ?? false), m2o($pa['county_id'] ?? false) ?: ($pa['city'] ?? ''), str_replace(' (CR)', '', m2o($pa['state_id'] ?? false))]);
     out(['ok' => true, 'pedido' => ['id' => $p['id'], 'num' => $p['origin'] ?: $p['name'], 'exp' => $p['name'], 'cliente' => m2o($p['partner_id']),
@@ -213,6 +221,7 @@ case 'validar':
         if ($m['quantity_done'] > 0) $hay = true;
         $pr = $prods[m2oid($m['product_id'])];
         $nom = ($pr['default_code'] ? '[' . $pr['default_code'] . '] ' : '') . $pr['name'];
+        if ($m['bonif']) $nom .= ' (BONIFICACIÓN)';
         $d = $m['product_uom_qty'] - $m['quantity_done'];
         if ($d > 0.0001) $falt[] = 'Faltó ' . (0 + $d) . ' de ' . $nom . ' (pidieron ' . (0 + $m['product_uom_qty']) . ', van ' . (0 + $m['quantity_done']) . ')';
         if ($d < -0.0001) $extra[] = 'Van ' . (0 + (-$d)) . ' de más de ' . $nom;

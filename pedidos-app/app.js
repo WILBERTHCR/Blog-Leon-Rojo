@@ -185,7 +185,7 @@ function vistaPedido(p){
   let h=`<div class="ped-head"><div class="info"><div class="cli">${esc(p.cliente)}</div>${dirHtml(p)}<div class="meta">${esc(p.num)} · ${esc(p.exp)} · ${fechaCorta(p.fecha)}${p.agente?` · Agente: ${esc(p.agente)}`:""}</div>${p.notas.length?`<div class="notas"><b>NOTAS</b>${p.notas.map(esc).join("<br>")}</div>`:""}</div><div class="prog"><div class="big">${hechas}/${tot}</div><div class="meta">líneas listas</div><div class="bar"><i style="width:${tot?hechas/tot*100:0}%"></i></div></div></div>`;
   p.lineas.forEach((l,i)=>{
     const r=estadoLinea(l),cls=r==="ok"||r==="mas"?"ok":r==="falta"?"falta":r==="cero"?"cero":"";
-    h+=`<div class="linea ${cls}"><div class="foto">${foto(l)}</div><div class="txt"><div class="cod">Cód. int. ${esc(l.cod||"—")}</div><div class="nom">${esc(l.nom)}</div>${resTxt(l)}</div><div class="cant"><div class="n">${num(l.ped)}</div><div class="u">${esc(l.unidad||"pedidas")}</div></div><div class="acciones"><button class="b-ok" onclick="marcar(${i},${l.ped})">✓</button><button class="b-otra" onclick="modalCant(${i})">Otra<br>cantidad</button></div></div>`;
+    h+=`<div class="linea ${cls}${l.bonif?" es-bonif":""}"><div class="foto">${foto(l)}</div><div class="txt"><div class="cod">Cód. int. ${esc(l.cod||"—")}${l.bonif?' <span class="bonif-tag">🎁 BONIFICACIÓN</span>':""}</div><div class="nom">${esc(l.nom)}</div>${resTxt(l)}</div><div class="cant"><div class="n">${num(l.ped)}</div><div class="u">${esc(l.unidad||"pedidas")}</div></div><div class="acciones"><button class="b-ok" onclick="marcar(${i},${l.ped})">✓</button><button class="b-otra" onclick="modalCant(${i})">Otra<br>cantidad</button></div></div>`;
   });
   h+=`<div class="pie"><button class="btn btn-verde" ${hechas<tot?"disabled":""} onclick="irRevision()">Revisar pedido →</button></div>`;
   if(hechas<tot)h+=`<div class="sub" style="text-align:right">Marquen todas las líneas para poder revisar.</div>`;
@@ -228,7 +228,7 @@ function vistaRevision(p){
   p.lineas.forEach((l,i)=>{
     const r=estadoLinea(l);
     const t=r==="falta"?`<span class="tag t-f">Faltan ${num(l.ped-l.alist)}</span>`:r==="cero"?`<span class="tag t-c">No hay</span>`:r==="mas"?`<span class="tag t-ok">+${num(l.alist-l.ped)} de más</span>`:`<span class="tag t-ok">Completo</span>`;
-    h+=`<tr class="${r==="falta"?"f":r==="cero"?"c":""}" onclick="modalCant(${i})"><td><b>${esc(l.nom)}</b><br><span style="color:var(--gris);font-size:14px">Cód. int. ${esc(l.cod||"—")}</span></td><td style="font-size:24px;font-weight:800">${num(l.ped)}</td><td style="font-size:24px;font-weight:800">${num(l.alist)}</td><td>${t}</td><td style="color:var(--gris)">Corregir ›</td></tr>`;
+    h+=`<tr class="${r==="falta"?"f":r==="cero"?"c":""}" onclick="modalCant(${i})"><td>${l.bonif?'<span class="bonif-tag">🎁 BONIFICACIÓN</span><br>':""}<b>${esc(l.nom)}</b><br><span style="color:var(--gris);font-size:14px">Cód. int. ${esc(l.cod||"—")}</span></td><td style="font-size:24px;font-weight:800">${num(l.ped)}</td><td style="font-size:24px;font-weight:800">${num(l.alist)}</td><td>${t}</td><td style="color:var(--gris)">Corregir ›</td></tr>`;
   });
   h+=`</table>`;
   if(falt.length)h+=`<div class="alerta">Hay ${falt.length} ${falt.length===1?"línea con faltante":"líneas con faltantes"}. Se despacha lo que hay; la oficina decide si el resto va en otro pedido.</div>`;
