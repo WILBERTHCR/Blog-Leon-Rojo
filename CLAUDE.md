@@ -33,3 +33,9 @@ El servidor (cPanel) hace `git pull` cada hora y copia `blog/`, `redes/`, `produ
 - Archivos: `index.html` (productos en `const PRODUCTOS`, subcategorías en `const SUBS`, enlaces a la web en `const WEB` y QR en `const QRS`), `img/` (fotos), `sw.js` (guarda todo en la tablet), `manifest.json` e íconos.
 - **Cada vez que cambie algo, subir la versión en `sw.js` (`const VERSION`)**; si no, las tablets siguen mostrando la versión guardada. Si se agrega una foto en `img/`, agregarla también a la lista `BASE` de `sw.js`.
 - Sin precios ni costos en el catálogo. No inventar presentaciones ni usos: usar solo lo que el usuario confirmó.
+
+## App de alisto de pedidos (pedidos.quimicasarji.com)
+- `pedidos-app/` — app de las 3 tablets de la mesa de alistado, conectada a Odoo. `deploy.sh` copia cada hora `index.html`, `app.js`, `api.php`, `logo.webp` y `.htaccess` a la carpeta del subdominio, solo si ahí ya existe `config.php`.
+- `config.php` (clave del usuario "App alisto" de Odoo y PIN de las tablets) vive SOLO en el servidor. Nunca crearlo, subirlo ni modificarlo desde este repositorio (está en `.gitignore`).
+- `api.php` es el puente: únicas acciones inicio, lista, tomar, pedido, soltar, marcar, esperando, validar. Validar usa `picking_ids_not_to_backorder` para que no quede pedido pendiente.
+- Cada vez que cambie `app.js`, subir el número en `app.js?v=N` de `index.html` para que las tablets carguen la versión nueva.

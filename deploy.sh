@@ -31,3 +31,12 @@ cp -f redes/icons/favicon.ico "$HOME/public_html/favicon.ico" 2>/dev/null
 for D in "$HOME/catalogo.quimicasarji.com" "$HOME/public_html/catalogo.quimicasarji.com"; do
   [ -d "$D" ] && [ -f catalogo-app/index.html ] && cp -rf catalogo-app/. "$D/"
 done
+# App de alisto de pedidos para las tablets de la mesa de alistado (pedidos.quimicasarji.com)
+# config.php (clave de Odoo y PIN) NUNCA está en el repositorio y NUNCA se toca aquí.
+for D in "$HOME/pedidos.quimicasarji.com" "$HOME/public_html/pedidos.quimicasarji.com"; do
+  if [ -d "$D" ] && [ -f "$D/config.php" ] && [ -f pedidos-app/index.html ]; then
+    for F in index.html app.js api.php logo.webp .htaccess; do
+      [ -f "pedidos-app/$F" ] && cp -f "pedidos-app/$F" "$D/$F"
+    done
+  fi
+done
