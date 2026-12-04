@@ -35,7 +35,8 @@ El servidor (cPanel) hace `git pull` cada hora y copia `blog/`, `redes/`, `produ
 - Sin precios ni costos en el catálogo. No inventar presentaciones ni usos: usar solo lo que el usuario confirmó.
 
 ## App de alisto de pedidos (pedidos.quimicasarji.com)
-- `pedidos-app/` — app de las 3 tablets de la mesa de alistado, conectada a Odoo. `deploy.sh` copia cada hora `index.html`, `app.js`, `api.php`, `logo.webp` y `.htaccess` a la carpeta del subdominio, solo si ahí ya existe `config.php`.
+- `pedidos-app/` — app de las 3 tablets de la mesa de alistado, conectada a Odoo. `deploy.sh` copia cada hora `index.html`, `app.js`, `api.php`, `logo.webp`, `.htaccess` y la carpeta `img/` a la carpeta del subdominio, solo si ahí ya existe `config.php`.
 - `config.php` (clave del usuario "App alisto" de Odoo y PIN de las tablets) vive SOLO en el servidor. Nunca crearlo, subirlo ni modificarlo desde este repositorio (está en `.gitignore`).
 - `api.php` es el puente: únicas acciones inicio, lista, tomar, pedido, soltar, marcar, esperando, validar. Validar usa `picking_ids_not_to_backorder` para que no quede pedido pendiente.
 - Cada vez que cambie `app.js`, subir el número en `app.js?v=N` de `index.html` para que las tablets carguen la versión nueva.
+- Fotos: si el producto tiene foto en Odoo se usa esa; si no, `app.js` (`const FOTOS`) busca por el inicio del nombre del producto una foto de `img/` (copiadas de `catalogo-app/img/`). Llantilux, Llantil, Varsol/Espíritu y Crema Mecánico quedaron sin foto hasta que el usuario confirme cuál es.

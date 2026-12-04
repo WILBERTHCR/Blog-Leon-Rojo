@@ -38,5 +38,6 @@ for D in "$HOME/pedidos.quimicasarji.com" "$HOME/public_html/pedidos.quimicasarj
     for F in index.html app.js api.php logo.webp .htaccess; do
       [ -f "pedidos-app/$F" ] && cp -f "pedidos-app/$F" "$D/$F"
     done
+    [ -d pedidos-app/img ] && mkdir -p "$D/img" && cp -rf pedidos-app/img/. "$D/img/"
   fi
 done
