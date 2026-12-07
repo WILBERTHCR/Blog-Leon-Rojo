@@ -174,9 +174,8 @@ case 'cliente':
     $excl = false;
     foreach ($cf['excluir'] as $w) if (str_contains(sinTildes($c['name']), $w)) $excl = true;
     if (!$excl && hoy() >= $cf['desde'] && hoy() <= $cf['hasta']) {
-        $g = ex('account.move', 'read_group', [[['commercial_partner_id', '=', (int)$c['id']], ['move_type', 'in', ['out_invoice', 'out_refund']], ['state', '=', 'posted'],
-            ['invoice_date', '>=', $cf['desde']], ['invoice_date', '<=', $cf['hasta']]], ['amount_total_signed'], []], ['lazy' => false]);
-        $cup = ['comprado' => round((float)($g[0]['amount_total_signed'] ?? 0)), 'monto' => $cf['monto'], 'hasta' => $cf['hasta']];
+        // Los cupones se cuentan por cada compra sola, no se acumulan entre compras (aclarado por el usuario, 7 dic 2026)
+        $cup = ['monto' => $cf['monto'], 'hasta' => $cf['hasta']];
     }
     // Último pedido (para repetirlo)
     $ultimo = [];

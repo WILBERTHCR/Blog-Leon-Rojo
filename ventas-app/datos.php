@@ -13,7 +13,7 @@ return [
     'bono_pct'   => 1.00,
     'bono_monto' => 60000,
 
-    // Sorteo navideño 2026: un cupón por cada ₡75.000 comprados CON IVA entre estas fechas.
+    // Sorteo navideño 2026: un cupón por cada ₡75.000 CON IVA en una sola compra (no se acumula entre compras), entre estas fechas.
     'cupon' => [
         'desde' => '2026-10-26', 'hasta' => '2026-12-19', 'monto' => 75000,
         // Clientes que no participan (se compara con el nombre, sin mayúsculas ni tildes)

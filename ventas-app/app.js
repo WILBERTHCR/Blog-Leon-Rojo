@@ -220,8 +220,8 @@ function gridProductos(){
 function panelAvisos(){
   const s=S.sel,h=[];if(!s)return "";
   const t=totales();
-  if(s.cupon){const tot=s.cupon.comprado+t.total,m=s.cupon.monto,n=Math.floor(tot/m),falta=m*(n+1)-tot,pct=Math.round((tot%m)/m*100);
-    h.push(`<div class="aviso" style="--c:var(--oro)"><span class="t">Cupón del sorteo</span><span class="x">Le faltan ${col(falta)} para el cupón n.º ${n+1}</span><div class="barra"><i style="width:${pct}%;transition:width .4s"></i></div><small>Este pedido suma ${col(t.total)} con IVA${t.falta?" (calculando precios…)":""} · con él lleva ${n} ${n===1?"cupón":"cupones"} · compras hasta el ${fecha(s.cupon.hasta)}</small></div>`)}
+  if(s.cupon){const tot=t.total,m=s.cupon.monto,n=Math.floor(tot/m),falta=m*(n+1)-tot,pct=Math.round((tot%m)/m*100);
+    h.push(`<div class="aviso" style="--c:var(--oro)"><span class="t">Cupón del sorteo</span><span class="x">${n?`Este pedido da ${n} ${n===1?"cupón":"cupones"}`:"Este pedido todavía no da cupón"}</span><div class="barra"><i style="width:${pct}%;transition:width .4s"></i></div><small>Le faltan ${col(falta)} para ${n+1===1?"el primer cupón":(n+1)+" cupones"} · 1 cupón por cada ${col(m)} con IVA en una sola compra${t.falta?" (calculando precios…)":""} · hasta el ${fecha(s.cupon.hasta)}</small></div>`)}
   for(const x of s.siempre){if(S.carrito.some(l=>l.id===x.id&&!l.bonif))continue;
     h.push(`<div class="aviso" style="--c:var(--rojo)"><span class="t">Siempre lo lleva</span><span class="x">${esc(x.nombre.replace(/^\[[^\]]*\]\s*/,""))}</span><small>Está en ${x.veces} de sus últimos ${x.de} pedidos</small><button onclick="agregar(${x.id},${x.cant})">+ Agregar ${x.cant}</button></div>`)}
   for(const k of s.kits){if(S.carrito.some(l=>l.kit===k.id))continue;
