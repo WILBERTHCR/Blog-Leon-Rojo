@@ -20,8 +20,25 @@ if ($att['n'] >= 8 && time() - $att['t'] < 900) fail('Demasiados intentos con PI
 
 $in = json_decode((string)file_get_contents('php://input'), true) ?: [];
 $pin = (string)($_SERVER['HTTP_X_PIN'] ?? '');
-$AG = null;
+$AG = null; $SUP = null;
 foreach (($C['agentes'] ?? []) as $p => $a) if ($pin !== '' && hash_equals((string)$p, $pin)) $AG = $a;
+// Supervisor (el dueño): PIN en $C['supervisores'] => 'Nombre'. Solo ve los descuentos y cambios de precio.
+foreach (($C['supervisores'] ?? []) as $p => $n) if ($pin !== '' && hash_equals((string)$p, $pin)) $SUP = (string)$n;
+if ($SUP !== null && !$AG) {
+    if (is_file($fi)) @unlink($fi);
+    $accS = (string)($in['accion'] ?? '');
+    if ($accS === 'inicio') out(['ok' => true, 'agente' => $SUP, 'supervisor' => true]);
+    if ($accS === 'ajustes') {
+        $f = __DIR__ . '/.cache/ajustes.jsonl'; $res = [];
+        if (is_file($f)) foreach (array_reverse(file($f, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES)) as $ln) {
+            $r = json_decode($ln, true); if (!$r) continue;
+            if (strtotime((string)$r['fecha']) < time() - 90 * 86400) break;
+            $res[] = $r; if (count($res) >= 300) break;
+        }
+        out(['ok' => true, 'ajustes' => $res]);
+    }
+    fail('Este PIN solo sirve para ver descuentos y precios.', 403);
+}
 if (!$AG) {
     $n = ($att['n'] >= 8) ? 0 : $att['n'];
     @file_put_contents($fi, json_encode(['n' => $n + 1, 't' => time()]));
@@ -223,14 +240,28 @@ case 'crear':
     // Las bonificaciones solo pueden venir de un kit, con el regalo del kit y la cantidad de kits
     $regalos = [];
     foreach ($D['kits'] as $k) $regalos[(int)$k['regalo'][0]] = true;
-    $orden = [];
+    // Descuento (máx. 10 % por línea) y precio libre, con motivo obligatorio (decisión del usuario, 7 dic 2026)
+    $orden = []; $ajustes = [];
     foreach ($ls as $l) {
         $id = (int)$l['id']; $bon = !empty($l['bonif']);
         if (!isset($p[$id])) fail('Un producto ya no está a la venta. Quítelo y vuelva a intentar.');
         if ($bon && !isset($regalos[$id])) fail('Solo los regalos de los kits pueden ir como bonificación.');
+        $lista = (float)$p[$id]['precio']; $pu = $lista; $desc = 0.0;
+        if (!$bon) {
+            if (isset($l['precio']) && $l['precio'] !== null && $l['precio'] !== '') {
+                $np = round((float)$l['precio'], 2);
+                if (!($np > 0) || $np > 100000000) fail('Hay un precio que no es válido.');
+                if (abs($np - $lista) >= 0.01) $pu = $np;
+            }
+            $desc = round((float)($l['desc'] ?? 0), 2);
+            if ($desc < 0 || $desc > 10) fail('El descuento máximo es 10 % por línea.');
+            if ($pu !== $lista || $desc > 0) $ajustes[] = ['producto' => $p[$id]['nombre'], 'cant' => (float)$l['cant'], 'lista' => $lista, 'precio' => $pu, 'desc' => $desc];
+        }
         $orden[] = [0, 0, ['product_id' => $id, 'name' => $p[$id]['nombre'], 'product_uom_qty' => (float)$l['cant'], 'product_uom' => $p[$id]['uom'],
-                           'price_unit' => $p[$id]['precio'], 'discount' => $bon ? 100.0 : 0.0, 'tax_id' => [[6, 0, $p[$id]['taxes']]]]];
+                           'price_unit' => $pu, 'discount' => $bon ? 100.0 : $desc, 'tax_id' => [[6, 0, $p[$id]['taxes']]]]];
     }
+    $motivo = trim(mb_substr((string)($in['motivo'] ?? ''), 0, 500));
+    if ($ajustes && mb_strlen($motivo) < 4) fail('Escriba el motivo del descuento o del cambio de precio.');
     $vals = ['partner_id' => (int)$c['id'], 'user_id' => $AUID, 'pricelist_id' => plId($c), 'order_line' => $orden];
     if (m2oid($c['property_payment_term_id'])) $vals['payment_term_id'] = m2oid($c['property_payment_term_id']);
     $u = ex('res.users', 'read', [[$AUID]], ['fields' => ['sale_team_id']]);
@@ -238,11 +269,19 @@ case 'crear':
     $soId = (int)ex('sale.order', 'create', [$vals]);
     $nota = trim(mb_substr((string)($in['nota'] ?? ''), 0, 1000));
     $msg = 'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.' . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
+    if ($ajustes) {
+        $msg .= '<br><b>⚠ Descuentos o precios cambiados por el agente:</b><ul>';
+        foreach ($ajustes as $a) $msg .= '<li>' . e($a['producto']) . ' (cant. ' . e((string)$a['cant']) . '): lista ₡' . number_format($a['lista'], 2) .
+            ($a['precio'] != $a['lista'] ? ' → ₡' . number_format($a['precio'], 2) : '') . ($a['desc'] > 0 ? ' · descuento ' . e((string)$a['desc']) . ' %' : '') . '</li>';
+        $msg .= '</ul><b>Motivo:</b> ' . nl2br(e($motivo));
+    }
     ex('sale.order', 'message_post', [[$soId]], ['body' => $msg, 'message_type' => 'comment', 'subtype_xmlid' => 'mail.mt_note']);
     $so = ex('sale.order', 'read', [[$soId]], ['fields' => ['name', 'amount_total']]);
     $res = ['ok' => true, 'pedido' => $so[0]['name'], 'total' => $so[0]['amount_total'],
          'cotLink' => 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com') . '/cot.php?t=' . firmar('cot', $soId, 30),
          'tel' => $c['mobile'] ?: $c['phone'] ?: '', 'correo' => $c['email'] ?: '', 'cliente' => $c['name']];
+    if ($ajustes) @file_put_contents(__DIR__ . '/.cache/ajustes.jsonl', json_encode(['fecha' => date('c'), 'agente' => $ANOM, 'pedido' => $so[0]['name'],
+        'cliente' => $c['name'], 'total' => $so[0]['amount_total'], 'motivo' => $motivo, 'lineas' => $ajustes], JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND | LOCK_EX);
     if ($fc) @file_put_contents($fc, json_encode($res, JSON_UNESCAPED_UNICODE));
     out($res);
 

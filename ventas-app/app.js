@@ -1,6 +1,6 @@
 // App de ventas LEON ROJO para las tablets de los agentes — conectada a Odoo por api.php
 let S={pin:"",pinTmp:"",agente:"",vista:"clientes",clientes:[],filtro:"",selId:null,sel:null,productos:null,cat:"Todos",buscarP:"",
-  carrito:[],precios:{},nota:"",pedidos:null,filtroPed:"Todos",meta:null,estado:null,cargando:false};
+  carrito:[],precios:{},nota:"",motivo:"",pedidos:null,filtroPed:"Todos",meta:null,estado:null,cargando:false};
 try{S.pin=localStorage.getItem("ventas_pin")||""}catch(e){}
 
 const $=id=>document.getElementById(id);
@@ -53,7 +53,8 @@ function grupo(p){const c=sinT(p.cat||"");if(c.endsWith("equipo"))return "Seguri
 // ---------- arranque ----------
 async function iniciar(){
   await hacer(async()=>{
-    const j=await api("inicio");S.agente=j.agente;
+    const j=await api("inicio");S.agente=j.agente;S.sup=!!j.supervisor;
+    if(S.sup){const a=await api("ajustes");S.ajustes=a.ajustes;render();return}
     const [c,m]=await Promise.all([api("clientes"),api("meta")]);S.clientes=c.clientes;S.meta=m;
     render();
   });
@@ -62,6 +63,7 @@ async function iniciar(){
 // ---------- barra de arriba ----------
 function barra(){
   if(!S.pin||!S.agente)return `<img src="logo.webp" alt="LEON ROJO"><b>Ventas</b>`;
+  if(S.sup)return `<img src="logo.webp" alt="LEON ROJO"><b>Descuentos y precios</b><div class="sp"></div><button class="tab" onclick="iniciar()">Actualizar</button><span class="chip">${esc(S.agente)}</span><button class="tab" onclick="salir()">Salir</button>`;
   const m=S.meta,pct=m&&m.meta?Math.round(m.facturado/m.meta*100):null;
   return `<img src="logo.webp" alt="LEON ROJO">
   <button class="tab ${S.vista==="clientes"||S.vista==="pedido"||S.vista==="estado"?"on":""}" onclick="ir('clientes')">Nuevo pedido</button>
@@ -73,7 +75,7 @@ function barra(){
 }
 function salir(){modal(`<h2>¿Salir?</h2><p>Para volver a entrar va a necesitar su PIN.</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Cancelar</button><button class="btn b-rojo" onclick="cerrarModal();S.pin='';S.agente='';try{localStorage.removeItem('ventas_pin')}catch(e){};render()">Salir</button></div>`)}
 function ir(v){
-  if(v==="clientes"&&S.vista==="pedido"&&S.carrito.length){modal(`<h2>Tiene un pedido sin enviar</h2><p>Si sale, el pedido de <b>${esc(S.sel?.cliente?.nombre||"")}</b> se borra.</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Seguir con el pedido</button><button class="btn b-rojo" onclick="cerrarModal();S.carrito=[];S.nota='';ir('clientes')">Borrar y salir</button></div>`);return}
+  if(v==="clientes"&&S.vista==="pedido"&&S.carrito.length){modal(`<h2>Tiene un pedido sin enviar</h2><p>Si sale, el pedido de <b>${esc(S.sel?.cliente?.nombre||"")}</b> se borra.</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Seguir con el pedido</button><button class="btn b-rojo" onclick="cerrarModal();S.carrito=[];S.nota='';S.motivo='';ir('clientes')">Borrar y salir</button></div>`);return}
   if(v==="mis"&&S.vista==="pedido"&&S.carrito.length){toast("Envíe o borre el pedido antes de salir.");return}
   S.vista=v;render();window.scrollTo(0,0);
   if(v==="mis")hacer(async()=>{const [p,m]=await Promise.all([api("pedidos"),api("meta")]);S.pedidos=p.pedidos;S.meta=m;render()});
@@ -129,7 +131,7 @@ function panelCliente(){
    <button class="btn b-rojo" style="height:58px;font-size:18px;margin-top:8px" onclick="empezar(false)">Empezar pedido →</button>`;
 }
 function empezar(repetir){
-  S.carrito=[];S.nota="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  S.carrito=[];S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
   if(repetir)S.sel.ultimo.forEach(l=>agregar(l.id,l.cant,false,null,true));
   S.vista="pedido";render();window.scrollTo(0,0);
   hacer(async()=>{
@@ -177,8 +179,21 @@ function ajustarRegalos(){
     if(completos<=0)S.carrito.splice(S.carrito.indexOf(r),1);else r.cant=Math.min(r.cant,completos);
   }
 }
+// Precio unitario sin IVA de una línea, con el precio cambiado y el descuento del agente
+function precioLinea(l){const p=S.precios[l.id];if(!p||p.precio==null)return 0;const u=l.precio!=null?l.precio:p.precio;return u*(1-(l.desc||0)/100)}
+function hayAjustes(){return S.carrito.some(l=>!l.bonif&&(l.precio!=null||l.desc>0))}
+function ajustar(i){const l=S.carrito[i],p=S.precios[l?.id];if(!l||!p||p.precio==null)return;
+  modal(`<h2>Precio y descuento</h2><p><b>${esc(l.nombre)}</b><br><span style="color:var(--gris)">Precio de lista: ${col(p.precio)} sin IVA</span></p>
+  <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Precio unitario sin IVA</span><input id="ajP" inputmode="decimal" value="${l.precio!=null?l.precio:p.precio}" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
+  <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Descuento % (máximo 10)</span><input id="ajD" inputmode="decimal" value="${l.desc||0}" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
+  <div class="acc"><button class="btn b-gris" onclick="S.carrito[${i}].precio=null;S.carrito[${i}].desc=0;cerrarModal();pintarPedido()">Volver al de lista</button><button class="btn b-rojo" onclick="guardarAjuste(${i})">Guardar</button></div>`)}
+function guardarAjuste(i){const l=S.carrito[i],p=S.precios[l.id];
+  const np=Number(String($("ajP").value).replace(",",".")),d=Number(String($("ajD").value).replace(",",".")||0);
+  if(!(np>0)){toast("Escriba un precio válido.");return}
+  if(!(d>=0&&d<=10)){toast("El descuento máximo es 10 %.");return}
+  l.precio=Math.abs(np-p.precio)<0.005?null:Math.round(np*100)/100;l.desc=Math.round(d*100)/100;cerrarModal();pintarPedido()}
 function totales(){let sub=0,iva=0,falta=false;
-  for(const l of S.carrito){const p=S.precios[l.id];if(!p||p.precio==null){falta=true;continue}if(l.bonif)continue;const s=p.precio*l.cant;sub+=s;iva+=s*(p.iva||0)/100}
+  for(const l of S.carrito){const p=S.precios[l.id];if(!p||p.precio==null){falta=true;continue}if(l.bonif)continue;const s=precioLinea(l)*l.cant;sub+=s;iva+=s*(p.iva||0)/100}
   return {sub,iva,total:sub+iva,falta}}
 function vistaPedido(){
   return `<div class="cols"><div class="colmain" id="izq"></div><div class="carrito card" id="der"></div></div>`;
@@ -217,21 +232,22 @@ function panelAvisos(){
 function panelCarrito(){
   const t=totales(),c=S.sel?.cliente;
   const ls=S.carrito.map((l,i)=>{const p=S.precios[l.id];
-    return `<div class="lin"><div class="n"><b>${esc(l.nombre)}</b><small>${p&&p.precio!=null?(l.bonif?"₡ 0 ":col(p.precio*l.cant)+" "):"Calculando precio… "}${l.bonif?'<span class="bon">Bonificación</span>':""}</small></div>
-    <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onfocus="this.select()" onclick="this.select()" onchange="fijar(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" ${l.bonif?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button><button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
+    return `<div class="lin"><div class="n"><b>${esc(l.nombre)}</b><small>${p&&p.precio!=null?(l.bonif?"₡ 0 ":col(precioLinea(l)*l.cant)+" "):"Calculando precio… "}${l.bonif?'<span class="bon">Bonificación</span>':""}${!l.bonif&&l.precio!=null?` <span class="bon" style="background:#fff3cd;color:#7a5a00">Precio ${col(l.precio)} (lista ${col(p.precio)})</span>`:""}${!l.bonif&&l.desc>0?` <span class="bon" style="background:#fff3cd;color:#7a5a00">−${l.desc} %</span>`:""}</small></div>
+    <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onfocus="this.select()" onclick="this.select()" onchange="fijar(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" ${l.bonif?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button>${!l.bonif&&p&&p.precio!=null?`<button aria-label="Precio y descuento" title="Precio y descuento" onclick="ajustar(${i})" style="font-size:14px;width:auto;padding:0 8px">₡ %</button>`:""}<button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
   return `<span class="lbl">Pedido para</span><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:19px">${esc(c?.nombre||"")}</b></div>
    <div class="lineas">${ls||`<div class="vacio">Agregue productos del catálogo.</div>`}</div>
    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl">Notas para alistado</span><textarea rows="2" placeholder="Ej.: entregar en la bodega de atrás" oninput="S.nota=this.value">${esc(S.nota)}</textarea></label>
+   ${hayAjustes()?`<label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl" style="color:var(--rojo2)">Motivo del descuento o precio (obligatorio)</span><textarea rows="2" placeholder="Ej.: igualamos precio de la competencia" oninput="S.motivo=this.value;$('btnEnv').disabled=this.value.trim().length<4">${esc(S.motivo)}</textarea></label>`:""}
    <div class="tot"><span style="font-weight:700">Total con IVA</span><b>${col(t.total)}</b></div>
    <small style="color:var(--gris);margin:2px 0 10px">Precios de la lista ${esc(c?.lista||"")}, calculados por Odoo</small>
-   <button class="btn b-rojo" style="height:56px;font-size:18px" ${!S.carrito.length||t.falta||S.carrito.some(l=>S.precios[l.id]&&S.precios[l.id].precio==null)?"disabled":""} onclick="confirmar()">Enviar cotización a oficina</button>`;
+   <button id="btnEnv" class="btn b-rojo" style="height:56px;font-size:18px" ${!S.carrito.length||t.falta||S.carrito.some(l=>S.precios[l.id]&&S.precios[l.id].precio==null)||(hayAjustes()&&S.motivo.trim().length<4)?"disabled":""} onclick="confirmar()">Enviar cotización a oficina</button>`;
 }
 function confirmar(){const t=totales();
   modal(`<h2>¿Enviar la cotización?</h2><p>Cliente: <b>${esc(S.sel.cliente.nombre)}</b><br>${S.carrito.length} líneas · Total con IVA <b>${col(t.total)}</b></p><p style="font-size:14px;color:var(--gris)">Queda en Odoo como cotización a su nombre. La oficina la revisa y la confirma para que pase a alisto.</p>
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Revisar otra vez</button><button class="btn b-rojo" onclick="enviar()">Sí, enviar</button></div>`)}
 function enviar(){cerrarModal();hacer(async()=>{
-  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,nota:S.nota,lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif}))});
-  S.carrito=[];S.nota="";S.vista="clientes";render();
+  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,nota:S.nota,motivo:hayAjustes()?S.motivo:"",lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif,precio:l.bonif?null:(l.precio??null),desc:l.bonif?0:(l.desc||0)}))});
+  S.carrito=[];S.nota="";S.motivo="";S.vista="clientes";render();
   modal(`<h2>Cotización enviada</h2><p>Quedó en Odoo como <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
    <p style="font-size:15px">¿Se la manda también al cliente?</p>
    <div class="acc" style="justify-content:flex-start"><a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>${botonPdf(j.cotLink,"Cotizacion "+j.pedido+" - "+j.cliente,"Cotización "+j.pedido+" de Químicas ARJI")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
@@ -315,10 +331,19 @@ function vistaEstado(){
    <div class="card" style="padding:12px 16px;margin-top:14px;font-size:15px"><b>Mensaje que se envía:</b> «${esc(e.mensaje)}» con el enlace a su estado de cuenta (se puede guardar como PDF, vale 30 días).</div>`;
 }
 
+// ---------- supervisor: descuentos y precios cambiados ----------
+function vistaAjustes(){const a=S.ajustes||[];
+  if(!a.length)return `<div class="vacio">No hay descuentos ni precios cambiados en los últimos 90 días.</div>`;
+  return `<h2 style="margin:6px 0 12px">Descuentos y precios cambiados (últimos 90 días)</h2>`+a.map(r=>`<div class="card" style="padding:12px 16px;margin-bottom:10px">
+   <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b style="font-size:17px">${esc(r.pedido)} · ${esc(r.cliente)}</b><span>${esc(r.agente)} · ${fecha(r.fecha)}</span></div>
+   ${r.lineas.map(x=>`<div style="font-size:15px;margin-top:4px">${esc(x.producto)} <span style="color:var(--gris)">(cant. ${x.cant})</span>: lista ${col(x.lista)}${x.precio!=x.lista?` → <b>${col(x.precio)}</b>`:""}${x.desc>0?` · <b>−${x.desc} %</b>`:""}</div>`).join("")}
+   <div style="margin-top:6px;font-size:15px"><b>Motivo:</b> ${esc(r.motivo)}</div><div style="margin-top:2px;font-size:14px;color:var(--gris)">Total de la cotización ${col(r.total)} con IVA</div></div>`).join("")}
+
 // ---------- pintar ----------
 function render(){
   $("top").innerHTML=barra();
   if(!S.pin||!S.agente){$("main").innerHTML=S.pin?`<div class="vacio">No se pudo entrar todavía.<br><br><button class="btn b-rojo" onclick="iniciar()">Intentar de nuevo</button> <button class="btn b-gris" onclick="S.pin='';try{localStorage.removeItem('ventas_pin')}catch(e){};render()">Cambiar PIN</button></div>`:vistaPin();return}
+  if(S.sup){$("main").innerHTML=vistaAjustes();return}
   if(S.vista==="pedido"){$("main").innerHTML=vistaPedido();pintarPedido();return}
   $("main").innerHTML=S.vista==="detalle"&&S.det?vistaDetalle():S.vista==="mis"?vistaMis():S.vista==="estado"&&S.estado?vistaEstado():vistaClientes();
 }
