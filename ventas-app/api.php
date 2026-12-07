@@ -222,7 +222,9 @@ case 'crear':
     $msg = 'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.' . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
     ex('sale.order', 'message_post', [[$soId]], ['body' => $msg, 'message_type' => 'comment', 'subtype_xmlid' => 'mail.mt_note']);
     $so = ex('sale.order', 'read', [[$soId]], ['fields' => ['name', 'amount_total']]);
-    out(['ok' => true, 'pedido' => $so[0]['name'], 'total' => $so[0]['amount_total']]);
+    out(['ok' => true, 'pedido' => $so[0]['name'], 'total' => $so[0]['amount_total'],
+         'cotLink' => 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com') . '/cot.php?t=' . firmar('cot', $soId, 30),
+         'tel' => $c['mobile'] ?: $c['phone'] ?: '', 'correo' => $c['email'] ?: '', 'cliente' => $c['name']]);
 
 case 'pedidos':
     $desde = (new DateTime(hoy()))->modify('-45 days')->format('Y-m-d');
@@ -271,7 +273,8 @@ case 'pedido':
     $pc = ex('res.partner', 'read', [[m2oid($so['partner_id'])]], ['fields' => ['mobile', 'phone', 'email']])[0] ?? [];
     out(['ok' => true, 'pedido' => ['num' => $so['name'], 'cliente' => m2o($so['partner_id']), 'fecha' => $so['date_order'], 'estado' => $so['state'],
         'sub' => (float)$so['amount_untaxed'], 'iva' => (float)$so['amount_tax'], 'total' => (float)$so['amount_total'],
-        'tel' => ($pc['mobile'] ?? '') ?: ($pc['phone'] ?? '') ?: '', 'correo' => ($pc['email'] ?? '') ?: ''],
+        'tel' => ($pc['mobile'] ?? '') ?: ($pc['phone'] ?? '') ?: '', 'correo' => ($pc['email'] ?? '') ?: '',
+        'cotLink' => $so['state'] === 'cancel' ? '' : 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com') . '/cot.php?t=' . firmar('cot', (int)$so['id'], 30)],
         'lineas' => array_map(fn($l) => ['nombre' => preg_replace('/^\[[^\]]*\]\s*/', '', m2o($l['product_id'])), 'cant' => (float)$l['product_uom_qty'],
             'entregado' => (float)$l['qty_delivered'], 'precio' => (float)$l['price_unit'], 'bonif' => $l['discount'] >= 99.9, 'total' => (float)$l['price_total']], $ls),
         'facturas' => $fs]);

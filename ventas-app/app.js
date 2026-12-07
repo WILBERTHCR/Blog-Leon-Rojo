@@ -224,7 +224,9 @@ function confirmar(){const t=totales();
 function enviar(){cerrarModal();hacer(async()=>{
   const j=await api("crear",{cliente:S.sel.cliente.id,nota:S.nota,lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif}))});
   S.carrito=[];S.nota="";S.vista="clientes";render();
-  aviso("Cotización enviada","Quedó en Odoo como <b>"+esc(j.pedido)+"</b> por "+col(j.total)+". La oficina la confirma para que pase a alisto.");
+  modal(`<h2>Cotización enviada</h2><p>Quedó en Odoo como <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
+   <p style="font-size:15px">¿Se la manda también al cliente?</p>
+   <div class="acc" style="justify-content:flex-start">${botonesEnviar(j.cotLink,j.tel,j.correo,`Buenas, le compartimos su cotización ${j.pedido} de Químicas ARJI por ${col(j.total)}. Cualquier consulta, con gusto le ayudamos.`,"Cotización "+j.pedido+" Químicas ARJI","Ver")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
 })}
 
 // ---------- 3. mis pedidos y meta ----------
@@ -250,6 +252,10 @@ function vistaMis(){
 
 // ---------- detalle de un pedido y su factura ----------
 function verPedido(num){hacer(async()=>{S.det=await api("pedido",{num});S.vista="detalle";render();window.scrollTo(0,0)})}
+function botonesEnviar(link,tel,correo,texto,asunto,verTxt){const wa=telWa(tel),txt=texto+"\n"+link;
+  return `<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(link)}" target="_blank" rel="noopener">${verTxt}</a>
+  ${correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(correo)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:""}
+  ${wa?`<a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:`<button class="btn b-rojo" disabled title="El cliente no tiene teléfono en Odoo">Sin teléfono</button>`}`}
 function telWa(t){const d=String(t||"").replace(/\D/g,"");return d?(d.length===8?"506"+d:d):""}
 function vistaDetalle(){
   const d=S.det,p=d.pedido,wa=telWa(p.tel);
@@ -262,6 +268,8 @@ function vistaDetalle(){
       ${wa?`<a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:`<button class="btn b-rojo" disabled title="El cliente no tiene teléfono en Odoo">Sin teléfono</button>`}</div>`}).join("");
   return `<a href="#" onclick="S.vista='mis';render();return false" style="font-weight:700;text-decoration:none;color:var(--rojo)">‹ Volver a mis pedidos</a>
    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px"><h1 style="margin:0;font-size:24px">${esc(p.num)} · ${esc(p.cliente)}</h1><span class="pill p-conf">${esc(est)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span></div>
+   ${p.cotLink?`<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><div style="flex:1;min-width:220px"><span class="lbl">${p.estado==="draft"||p.estado==="sent"?"Cotización":"Pedido"}</span><div style="font-weight:800">${esc(p.num)} · ${col(p.total)}</div><small style="color:var(--gris)">El cliente la ve con el diseño LEON ROJO y la puede guardar como PDF</small></div>
+     ${botonesEnviar(p.cotLink,p.tel,p.correo,`Buenas, le compartimos su ${p.estado==="draft"||p.estado==="sent"?"cotización":"pedido"} ${p.num} de Químicas ARJI por ${col(p.total)}. Cualquier consulta, con gusto le ayudamos.`,(p.estado==="draft"||p.estado==="sent"?"Cotización ":"Pedido ")+p.num+" Químicas ARJI","Ver")}</div>`:""}
    ${facs?`<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">${facs}</div>`:`<div class="card" style="padding:12px 16px;margin-bottom:14px;color:var(--gris)">Todavía no tiene factura. Cuando la oficina facture este pedido, aquí aparece para verla y enviarla al cliente.</div>`}
    <div class="tabla"><div class="tr th" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span>Producto</span><span class="num">Pedido</span><span class="num">Entregado</span><span class="num">Precio</span><span class="num">Total con IVA</span></div>
    ${d.lineas.map(l=>`<div class="tr" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span><b>${esc(l.nombre)}</b> ${l.bonif?'<span class="bon">Bonificación</span>':""}</span><span class="num">${l.cant}</span><span class="num" style="color:${l.entregado<l.cant&&p.estado==="sale"?"var(--naranja)":"inherit"}">${l.entregado}</span><span class="num">${l.bonif?"₡ 0":col(l.precio)}</span><b class="num">${col(l.total)}</b></div>`).join("")}
