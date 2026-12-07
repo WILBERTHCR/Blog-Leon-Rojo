@@ -21,6 +21,19 @@ return [
     ],
 
     // Productos héroe: si el cliente nunca los ha comprado en 12 meses, la app se lo sugiere al agente.
+    // Productos que NO salen en el catálogo de la app (pedido del usuario, 7 dic 2026). Siguen activos en Odoo.
+    'ocultar' => [
+        413, 334,              // Aceite Relleno 1/4 y Galón
+        483, 25, 666, 335,     // Acido Control Litro, Galón, Pichinga y Estañón
+        409,                   // Alcohol Multiuso 1/2 Litro
+        51,                    // Alguicida Litro
+        58,                    // Bactrol-500 Pichinga
+        216,                   // Jabón Líquido para Manos 1/2 Litro
+        1487, 1488, 1489,      // Malla Avícola (todas)
+        314,                   // Máscara de Soldar Climax
+        1061,                  // Plástico para Paletizar 4x60x500
+    ],
+
     'heroes' => [
         ['nombre' => 'Vinagre de Limpieza', 'buscar' => 'vinagre de limpieza'],
         ['nombre' => 'Desengrasante Industrial', 'buscar' => 'desengrasante industrial'],

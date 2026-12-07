@@ -146,6 +146,8 @@ case 'cliente':
                 $siempre[] = ['id' => $prod, 'nombre' => $compro[$prod], 'veces' => $n, 'de' => count($ult10), 'cant' => $q[intdiv(count($q), 2)]];
             }
         }
+        $oc = array_flip(array_map('intval', $D['ocultar'] ?? []));
+        $siempre = array_values(array_filter($siempre, fn($x) => !isset($oc[(int)$x['id']])));
         usort($siempre, fn($a, $b) => $b['veces'] <=> $a['veces']);
     }
     // Productos héroe que nunca ha comprado
@@ -200,7 +202,8 @@ case 'productos':
         @mkdir(__DIR__ . '/.cache', 0700);
         @file_put_contents($f, json_encode($lista, JSON_UNESCAPED_UNICODE));
     }
-    out(['ok' => true, 'productos' => json_decode((string)file_get_contents($f), true)]);
+    $oc = array_flip(array_map('intval', $D['ocultar'] ?? []));
+    out(['ok' => true, 'productos' => array_values(array_filter(json_decode((string)file_get_contents($f), true) ?: [], fn($p) => !isset($oc[(int)$p['id']])))]);
 
 case 'precios':
     $c = cliente((int)($in['cliente'] ?? 0));
