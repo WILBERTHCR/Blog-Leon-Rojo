@@ -150,12 +150,20 @@ function agregar(id,cant,bonif,kit,sinRender){
   const l=S.carrito.find(x=>x.id===id&&!!x.bonif===!!bonif);
   if(l)l.cant=Math.round((l.cant+cant)*1000)/1000;else S.carrito.push({id,cant,bonif:!!bonif,kit:kit||null,nombre:prodNombre(id)});
   if(sinRender)return;
-  pintarPedido();
-  if(!S.precios[id])hacer(async()=>{await traerPrecios([id]);pintarPedido()});
+  pintarPedido();pedirPrecios();
+}
+// Pide en fila los precios que falten (así no se pierde ninguno si el agente agrega varios productos rápido)
+let preciosOcupado=false,preciosOtraVez=false;
+async function pedirPrecios(){
+  if(preciosOcupado){preciosOtraVez=true;return}
+  preciosOcupado=true;
+  try{do{preciosOtraVez=false;const f=S.carrito.map(l=>l.id).filter(i=>!S.precios[i]);if(f.length){await traerPrecios(f);pintarPedido()}}while(preciosOtraVez)}
+  catch(e){toast("No se pudo traer un precio: "+e.message,4000)}
+  finally{preciosOcupado=false}
 }
 function agregarKit(kid){const k=S.sel.kits.find(x=>x.id===kid);if(!k)return;
   k.items.forEach(i=>agregar(i.id,1,false,kid,true));agregar(k.regalo.id,1,true,kid,true);
-  pintarPedido();hacer(async()=>{await traerPrecios([...k.items.map(i=>i.id),k.regalo.id]);pintarPedido()});toast(k.nombre+" agregado")}
+  pintarPedido();pedirPrecios();toast(k.nombre+" agregado")}
 function cambiar(i,d){const l=S.carrito[i];if(!l)return;
   if(l.bonif&&l.kit){toast("El regalo del kit cambia solo con los productos del kit.");return}
   l.cant=Math.max(0,Math.round((l.cant+d)*1000)/1000);if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
@@ -198,7 +206,7 @@ function panelAvisos(){
   const s=S.sel,h=[];if(!s)return "";
   const t=totales();
   if(s.cupon){const tot=s.cupon.comprado+t.total,m=s.cupon.monto,n=Math.floor(tot/m),falta=m*(n+1)-tot,pct=Math.round((tot%m)/m*100);
-    h.push(`<div class="aviso" style="--c:var(--oro)"><span class="t">Cupón del sorteo</span><span class="x">Le faltan ${col(falta)} para el cupón n.º ${n+1}</span><div class="barra"><i style="width:${pct}%"></i></div><small>Con este pedido lleva ${n} ${n===1?"cupón":"cupones"} · compras hasta el ${fecha(s.cupon.hasta)}</small></div>`)}
+    h.push(`<div class="aviso" style="--c:var(--oro)"><span class="t">Cupón del sorteo</span><span class="x">Le faltan ${col(falta)} para el cupón n.º ${n+1}</span><div class="barra"><i style="width:${pct}%;transition:width .4s"></i></div><small>Este pedido suma ${col(t.total)} con IVA${t.falta?" (calculando precios…)":""} · con él lleva ${n} ${n===1?"cupón":"cupones"} · compras hasta el ${fecha(s.cupon.hasta)}</small></div>`)}
   for(const x of s.siempre){if(S.carrito.some(l=>l.id===x.id&&!l.bonif))continue;
     h.push(`<div class="aviso" style="--c:var(--rojo)"><span class="t">Siempre lo lleva</span><span class="x">${esc(x.nombre.replace(/^\[[^\]]*\]\s*/,""))}</span><small>Está en ${x.veces} de sus últimos ${x.de} pedidos</small><button onclick="agregar(${x.id},${x.cant})">+ Agregar ${x.cant}</button></div>`)}
   for(const k of s.kits){if(S.carrito.some(l=>l.kit===k.id))continue;
