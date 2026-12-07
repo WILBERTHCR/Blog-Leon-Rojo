@@ -144,12 +144,11 @@ function prodNombre(id){const p=(S.productos||[]).find(x=>x.id===id);if(p)return
   for(const k of S.sel?.kits||[]){for(const i of k.items)if(i.id===id)return i.nombre.replace(/^\[[^\]]*\]\s*/,"");if(k.regalo.id===id)return k.regalo.nombre.replace(/^\[[^\]]*\]\s*/,"")}
   for(const s of S.sel?.siempre||[])if(s.id===id)return s.nombre.replace(/^\[[^\]]*\]\s*/,"");return "Producto "+id}
 async function traerPrecios(ids){const f=[...new Set(ids)].filter(i=>!S.precios[i]);if(!f.length)return;
-  const cants={};S.carrito.forEach(l=>{if(!l.bonif)cants[l.id]=(cants[l.id]||0)+l.cant});
-  const j=await api("precios",{cliente:S.sel.cliente.id,ids:f,cants});Object.assign(S.precios,j.precios);
+  const j=await api("precios",{cliente:S.sel.cliente.id,ids:f});Object.assign(S.precios,j.precios);
   f.forEach(i=>{if(!S.precios[i])S.precios[i]={precio:null,iva:0}})}
 function agregar(id,cant,bonif,kit,sinRender){
   const l=S.carrito.find(x=>x.id===id&&!!x.bonif===!!bonif);
-  if(l){l.cant=Math.round((l.cant+cant)*1000)/1000;if(!bonif)delete S.precios[id]}else S.carrito.push({id,cant,bonif:!!bonif,kit:kit||null,nombre:prodNombre(id)});
+  if(l)l.cant=Math.round((l.cant+cant)*1000)/1000;else S.carrito.push({id,cant,bonif:!!bonif,kit:kit||null,nombre:prodNombre(id)});
   if(sinRender)return;
   pintarPedido();pedirPrecios();
 }
@@ -165,13 +164,11 @@ async function pedirPrecios(){
 function agregarKit(kid){const k=S.sel.kits.find(x=>x.id===kid);if(!k)return;
   k.items.forEach(i=>agregar(i.id,1,false,kid,true));agregar(k.regalo.id,1,true,kid,true);
   pintarPedido();pedirPrecios();toast(k.nombre+" agregado")}
-// Al cambiar una cantidad se vuelve a pedir el precio (algunas listas bajan el precio por cantidad)
-function recotizar(id){delete S.precios[id];pedirPrecios()}
 function cambiar(i,d){const l=S.carrito[i];if(!l)return;
   if(l.bonif&&l.kit){toast("El regalo del kit cambia solo con los productos del kit.");return}
-  l.cant=Math.max(0,Math.round((l.cant+d)*1000)/1000);if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido();if(l.cant>0&&!l.bonif)recotizar(l.id)}
+  l.cant=Math.max(0,Math.round((l.cant+d)*1000)/1000);if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
 function quitar(i){const l=S.carrito[i];if(!l)return;S.carrito.splice(i,1);ajustarRegalos();pintarPedido();toast((l.bonif?"Regalo quitado: ":"Quitado: ")+l.nombre)}
-function fijar(i,v){const l=S.carrito[i];if(!l)return;const n=Math.max(0,Number(String(v).replace(",","."))||0);l.cant=Math.round(n*1000)/1000;if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido();if(l.cant>0&&!l.bonif)recotizar(l.id)}
+function fijar(i,v){const l=S.carrito[i];if(!l)return;const n=Math.max(0,Number(String(v).replace(",","."))||0);l.cant=Math.round(n*1000)/1000;if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
 // El regalo de cada kit nunca puede ser más que la cantidad de kits completos del pedido
 function ajustarRegalos(){
   for(const k of S.sel?.kits||[]){
@@ -237,7 +234,7 @@ function enviar(){cerrarModal();hacer(async()=>{
   S.carrito=[];S.nota="";S.vista="clientes";render();
   modal(`<h2>Cotización enviada</h2><p>Quedó en Odoo como <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
    <p style="font-size:15px">¿Se la manda también al cliente?</p>
-   <div class="acc" style="justify-content:flex-start">${botonesEnviar(j.cotLink,j.tel,j.correo,`Buenas, le compartimos su cotización ${j.pedido} de Químicas ARJI por ${col(j.total)}. Cualquier consulta, con gusto le ayudamos.`,"Cotización "+j.pedido+" Químicas ARJI","Ver")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
+   <div class="acc" style="justify-content:flex-start"><a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>${botonPdf(j.cotLink,"Cotizacion "+j.pedido+" - "+j.cliente,"Cotización "+j.pedido+" de Químicas ARJI")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
 })}
 
 // ---------- 3. mis pedidos y meta ----------
@@ -263,6 +260,18 @@ function vistaMis(){
 
 // ---------- detalle de un pedido y su factura ----------
 function verPedido(num){hacer(async()=>{S.det=await api("pedido",{num});S.vista="detalle";render();window.scrollTo(0,0)})}
+// Comparte el PDF como archivo (WhatsApp, correo…) con el menú de compartir de la tablet
+function nombreArchivo(s){return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9 ._-]/g,"").replace(/\s+/g," ").trim().slice(0,90)}
+async function compartirPdf(url,archivo,texto){
+  await hacer(async()=>{
+    const r=await fetch(url);const tipo=r.headers.get("content-type")||"";
+    if(!r.ok||!tipo.includes("pdf"))throw new Error("No se pudo generar el PDF en este momento. Intente de nuevo en un minuto.");
+    const f=new File([await r.blob()],nombreArchivo(archivo)+".pdf",{type:"application/pdf"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:f.name,text:texto})}catch(e){if(e.name!=="AbortError")throw e}}
+    else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();toast("PDF descargado: "+f.name+". Adjúntelo en WhatsApp o correo.",5000)}
+  });
+}
+function botonPdf(link,archivo,texto){return `<button class="btn b-rojo" onclick="compartirPdf('${esc(link)}','${esc(nombreArchivo(archivo))}','${esc(texto.replace(/'/g,""))}')">Enviar PDF</button>`}
 function botonesEnviar(link,tel,correo,texto,asunto,verTxt){const txt=texto+"\n"+link;
   return `<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(link)}" target="_blank" rel="noopener">${verTxt}</a>
   ${correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(correo)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:""}
@@ -275,12 +284,12 @@ function vistaDetalle(){
     return `<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:220px"><span class="lbl">${f.nota?"Nota de crédito":"Factura"}</span><div style="font-weight:800">${esc(f.num)}</div>
       <small style="color:var(--gris)">${fecha(f.fecha)} · ${col(f.total)} · ${f.pagada?'<b style="color:var(--verde)">Pagada</b>':"Saldo "+col(f.saldo)}</small></div>
       <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(f.link)}" target="_blank" rel="noopener">Ver factura (PDF)</a>
-      ${p.correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(p.correo)}?subject=${encodeURIComponent((f.nota?"Nota de crédito ":"Factura ")+f.num+" Químicas ARJI")}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:""}
-      <a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>`}).join("");
+      ${botonPdf(f.link,(f.nota?"Nota de credito ":"Factura ")+f.num+" - "+p.cliente,(f.nota?"Nota de crédito ":"Factura ")+f.num+" de Químicas ARJI")}</div>`}).join("");
   return `<a href="#" onclick="S.vista='mis';render();return false" style="font-weight:700;text-decoration:none;color:var(--rojo)">‹ Volver a mis pedidos</a>
    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px"><h1 style="margin:0;font-size:24px">${esc(p.num)} · ${esc(p.cliente)}</h1><span class="pill p-conf">${esc(est)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span></div>
    ${p.cotLink&&!d.facturas.length?`<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><div style="flex:1;min-width:220px"><span class="lbl">${p.estado==="draft"||p.estado==="sent"?"Cotización":"Pedido"}</span><div style="font-weight:800">${esc(p.num)} · ${col(p.total)}</div><small style="color:var(--gris)">El cliente la ve con el diseño LEON ROJO y la puede guardar como PDF</small></div>
-     ${botonesEnviar(p.cotLink,p.tel,p.correo,`Buenas, le compartimos su ${p.estado==="draft"||p.estado==="sent"?"cotización":"pedido"} ${p.num} de Químicas ARJI por ${col(p.total)}. Cualquier consulta, con gusto le ayudamos.`,(p.estado==="draft"||p.estado==="sent"?"Cotización ":"Pedido ")+p.num+" Químicas ARJI","Ver")}</div>`:""}
+     <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(p.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>
+     ${botonPdf(p.cotLink,(p.estado==="draft"||p.estado==="sent"?"Cotizacion ":"Pedido ")+p.num+" - "+p.cliente,(p.estado==="draft"||p.estado==="sent"?"Cotización ":"Pedido ")+p.num+" de Químicas ARJI")}</div>`:""}
    ${facs?`<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">${facs}</div>`:`<div class="card" style="padding:12px 16px;margin-bottom:14px;color:var(--gris)">Todavía no tiene factura. Cuando la oficina facture este pedido, aquí aparece para verla y enviarla al cliente.</div>`}
    <div class="tabla"><div class="tr th" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span>Producto</span><span class="num">Pedido</span><span class="num">Entregado</span><span class="num">Precio</span><span class="num">Total con IVA</span></div>
    ${d.lineas.map(l=>`<div class="tr" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span><b>${esc(l.nombre)}</b> ${l.bonif?'<span class="bon">Bonificación</span>':""}</span><span class="num">${l.cant}</span><span class="num" style="color:${l.entregado<l.cant&&p.estado==="sale"?"var(--naranja)":"inherit"}">${l.entregado}</span><span class="num">${l.bonif?"₡ 0":col(l.precio)}</span><b class="num">${col(l.total)}</b></div>`).join("")}

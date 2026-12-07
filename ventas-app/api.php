@@ -59,9 +59,8 @@ function precios(array $c, array $ids, array $cants = []): array {
     $pl = plId($c); $out = [];
     foreach ($ps as $p) {
         if (!$p['sale_ok'] || !$p['active']) continue;
-        // Con la cantidad real: algunas listas (Distribuidor, Mostrador, Everest) bajan el precio por cantidad
-        $q = max(1.0, (float)($cants[(int)$p['id']] ?? 1));
-        $r = ex('product.pricelist', 'price_get', [[$pl], (int)$p['id'], $q, (int)$c['id']]);
+        // Precio por unidad: el usuario pidió no usar las reglas por cantidad de las listas (7 dic 2026)
+        $r = ex('product.pricelist', 'price_get', [[$pl], (int)$p['id'], 1, (int)$c['id']]);
         $iva = 0.0;
         foreach ($p['taxes_id'] as $t) if (isset($tx[$t]) && $tx[$t]['amount_type'] === 'percent') $iva += (float)$tx[$t]['amount'];
         $out[(int)$p['id']] = ['precio' => round((float)($r[(string)$pl] ?? 0), 2), 'iva' => $iva, 'taxes' => $p['taxes_id'],
