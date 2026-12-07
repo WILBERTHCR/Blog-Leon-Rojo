@@ -200,7 +200,7 @@ function gridProductos(){
   if(!ps.length)return `<div class="vacio">No hay productos con esa búsqueda.</div>`;
   return ps.map(p=>{const en=S.carrito.find(l=>l.id===p.id&&!l.bonif);
     return `<div class="prod"><div class="foto">${foto(p.nombre,p.id)}</div><b>${esc(p.nombre)}</b><small>Cód. ${esc(p.cod||"—")}</small>
-    <button class="add ${en?"ya":""}" onclick="agregar(${p.id},1)">${en?"✓ Lleva "+en.cant+" · +1":"+ Agregar"}</button></div>`}).join("");
+    <button class="add ${en?"ya":""}" onclick="agregar(${p.id},1)">${en?"✓ "+en.cant+" en el pedido · sumar 1":"+ Agregar"}</button></div>`}).join("");
 }
 function panelAvisos(){
   const s=S.sel,h=[];if(!s)return "";
@@ -218,7 +218,7 @@ function panelCarrito(){
   const t=totales(),c=S.sel?.cliente;
   const ls=S.carrito.map((l,i)=>{const p=S.precios[l.id];
     return `<div class="lin"><div class="n"><b>${esc(l.nombre)}</b><small>${p&&p.precio!=null?(l.bonif?"₡ 0 ":col(p.precio*l.cant)+" "):"Calculando precio… "}${l.bonif?'<span class="bon">Bonificación</span>':""}</small></div>
-    <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onchange="fijar(${i},this.value)" ${l.bonif?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button><button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
+    <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onfocus="this.select()" onclick="this.select()" onchange="fijar(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" ${l.bonif?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button><button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
   return `<span class="lbl">Pedido para</span><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:19px">${esc(c?.nombre||"")}</b></div>
    <div class="lineas">${ls||`<div class="vacio">Agregue productos del catálogo.</div>`}</div>
    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl">Notas para alistado</span><textarea rows="2" placeholder="Ej.: entregar en la bodega de atrás" oninput="S.nota=this.value">${esc(S.nota)}</textarea></label>
