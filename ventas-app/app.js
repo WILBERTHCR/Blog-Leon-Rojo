@@ -252,10 +252,10 @@ function vistaMis(){
 
 // ---------- detalle de un pedido y su factura ----------
 function verPedido(num){hacer(async()=>{S.det=await api("pedido",{num});S.vista="detalle";render();window.scrollTo(0,0)})}
-function botonesEnviar(link,tel,correo,texto,asunto,verTxt){const wa=telWa(tel),txt=texto+"\n"+link;
+function botonesEnviar(link,tel,correo,texto,asunto,verTxt){const txt=texto+"\n"+link;
   return `<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(link)}" target="_blank" rel="noopener">${verTxt}</a>
   ${correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(correo)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:""}
-  ${wa?`<a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:`<button class="btn b-rojo" disabled title="El cliente no tiene teléfono en Odoo">Sin teléfono</button>`}`}
+  <a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`}
 function telWa(t){const d=String(t||"").replace(/\D/g,"");return d?(d.length===8?"506"+d:d):""}
 function vistaDetalle(){
   const d=S.det,p=d.pedido,wa=telWa(p.tel);
@@ -265,10 +265,10 @@ function vistaDetalle(){
       <small style="color:var(--gris)">${fecha(f.fecha)} · ${col(f.total)} · ${f.pagada?'<b style="color:var(--verde)">Pagada</b>':"Saldo "+col(f.saldo)}</small></div>
       <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(f.link)}" target="_blank" rel="noopener">Ver factura (PDF)</a>
       ${p.correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(p.correo)}?subject=${encodeURIComponent((f.nota?"Nota de crédito ":"Factura ")+f.num+" Químicas ARJI")}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:""}
-      ${wa?`<a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:`<button class="btn b-rojo" disabled title="El cliente no tiene teléfono en Odoo">Sin teléfono</button>`}</div>`}).join("");
+      <a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>`}).join("");
   return `<a href="#" onclick="S.vista='mis';render();return false" style="font-weight:700;text-decoration:none;color:var(--rojo)">‹ Volver a mis pedidos</a>
    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px"><h1 style="margin:0;font-size:24px">${esc(p.num)} · ${esc(p.cliente)}</h1><span class="pill p-conf">${esc(est)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span></div>
-   ${p.cotLink?`<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><div style="flex:1;min-width:220px"><span class="lbl">${p.estado==="draft"||p.estado==="sent"?"Cotización":"Pedido"}</span><div style="font-weight:800">${esc(p.num)} · ${col(p.total)}</div><small style="color:var(--gris)">El cliente la ve con el diseño LEON ROJO y la puede guardar como PDF</small></div>
+   ${p.cotLink&&!d.facturas.length?`<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><div style="flex:1;min-width:220px"><span class="lbl">${p.estado==="draft"||p.estado==="sent"?"Cotización":"Pedido"}</span><div style="font-weight:800">${esc(p.num)} · ${col(p.total)}</div><small style="color:var(--gris)">El cliente la ve con el diseño LEON ROJO y la puede guardar como PDF</small></div>
      ${botonesEnviar(p.cotLink,p.tel,p.correo,`Buenas, le compartimos su ${p.estado==="draft"||p.estado==="sent"?"cotización":"pedido"} ${p.num} de Químicas ARJI por ${col(p.total)}. Cualquier consulta, con gusto le ayudamos.`,(p.estado==="draft"||p.estado==="sent"?"Cotización ":"Pedido ")+p.num+" Químicas ARJI","Ver")}</div>`:""}
    ${facs?`<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">${facs}</div>`:`<div class="card" style="padding:12px 16px;margin-bottom:14px;color:var(--gris)">Todavía no tiene factura. Cuando la oficina facture este pedido, aquí aparece para verla y enviarla al cliente.</div>`}
    <div class="tabla"><div class="tr th" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span>Producto</span><span class="num">Pedido</span><span class="num">Entregado</span><span class="num">Precio</span><span class="num">Total con IVA</span></div>
@@ -287,7 +287,7 @@ function vistaEstado(){
      <h1 style="margin:2px 0 0;font-size:24px">Estado de cuenta · ${esc(c.nombre)}</h1><span style="color:var(--gris)">Plazo: ${esc(c.plazo)}</span></div>
      <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(e.link)}" target="_blank" rel="noopener">Ver o descargar PDF</a>
      ${c.correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(c.correo)}?subject=${encodeURIComponent("Estado de cuenta Químicas ARJI")}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:`<button class="btn b-blanco" disabled title="El cliente no tiene correo en Odoo">Sin correo</button>`}
-     ${wa?`<a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:`<button class="btn b-rojo" disabled title="El cliente no tiene teléfono en Odoo">Sin teléfono</button>`}</div>
+     <a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>
    <div class="kpis"><div class="kpi neg"><small>Saldo total</small><b>${col(t.saldo)}</b></div><div class="kpi"><small>Vencido</small><b style="color:var(--rojo2)">${col(t.vencido)}</b></div>
    <div class="kpi"><small>Por vencer</small><b>${col(t.porVencer)}</b></div><div class="kpi"><small>Facturas abiertas</small><b>${e.facturas.length}</b></div></div>
    <div class="tabla" style="margin-top:14px"><div class="tr th" style="grid-template-columns:170px 120px 120px minmax(0,1fr) minmax(0,1fr) 160px"><span>Factura</span><span>Fecha</span><span>Vence</span><span class="num">Monto</span><span class="num">Saldo</span><span>Estado</span></div>
