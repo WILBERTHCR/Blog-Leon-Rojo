@@ -41,3 +41,13 @@ for D in "$HOME/pedidos.quimicasarji.com" "$HOME/public_html/pedidos.quimicasarj
     [ -d pedidos-app/img ] && mkdir -p "$D/img" && cp -rf pedidos-app/img/. "$D/img/"
   fi
 done
+# App de ventas para las tablets de los agentes (ventas.quimicasarji.com)
+# config.php (clave de Odoo, PIN de cada agente y secreto) NUNCA está en el repositorio y NUNCA se toca aquí.
+for D in "$HOME/ventas.quimicasarji.com" "$HOME/public_html/ventas.quimicasarji.com"; do
+  if [ -d "$D" ] && [ -f "$D/config.php" ] && [ -f ventas-app/index.html ]; then
+    for F in index.html app.js fotos.js api.php lib.php datos.php ec.php logo.webp .htaccess; do
+      [ -f "ventas-app/$F" ] && cp -f "ventas-app/$F" "$D/$F"
+    done
+    [ -d pedidos-app/img ] && mkdir -p "$D/img" && cp -rf pedidos-app/img/. "$D/img/"
+  fi
+done

@@ -1,0 +1,50 @@
+<?php
+// Datos de negocio de la app de ventas (no son secretos; el navegador no puede leer este archivo, solo api.php).
+// Decididos por Wilberth el 7 dic 2026.
+return [
+    // Metas mensuales de venta facturada SIN IVA (restando notas de crédito), por usuario de Odoo (nombre exacto).
+    // Bono: llegar al 110 % de la meta Y que el vencido de más de 30 días de su cartera no suba frente al inicio del mes.
+    'metas' => [
+        'Randall Morales' => 26200000,
+        'Jose Elizondo'   => 14500000,
+        'Allan Gutierrez' => 9500000,
+    ],
+    'bono_pct'   => 1.10,
+    'bono_monto' => 50000,
+
+    // Sorteo navideño 2026: un cupón por cada ₡75.000 comprados CON IVA entre estas fechas.
+    'cupon' => [
+        'desde' => '2026-10-26', 'hasta' => '2026-12-19', 'monto' => 75000,
+        // Clientes que no participan (se compara con el nombre, sin mayúsculas ni tildes)
+        'excluir' => ['colono', 'lagar', 'gravilias', 'alpra', 'mostrador', 'contado'],
+    ],
+
+    // Productos héroe: si el cliente nunca los ha comprado en 12 meses, la app se lo sugiere al agente.
+    'heroes' => [
+        ['nombre' => 'Vinagre de Limpieza', 'buscar' => 'vinagre de limpieza'],
+        ['nombre' => 'Desengrasante Industrial', 'buscar' => 'desengrasante industrial'],
+        ['nombre' => 'ALUX-500 Limpiador de Aluminio', 'buscar' => 'limpiador de aluminio'],
+    ],
+
+    // Kits: ids de product.product en Odoo. 'costo' = costo real con 38 % de gastos (hoja Precios 2027, 4 dic 2026).
+    // El kit solo se ofrece si al cliente le falta al menos un producto del kit (12 meses) y si,
+    // con el regalo, el kit deja al menos 'min_ganancia' sobre el costo con los precios de la lista del cliente.
+    'min_ganancia' => 0.35,
+    'kits' => [
+        ['id' => 'piscinas', 'nombre' => 'Kit Piscinas',
+         'items' => [[97, 1347.50], [110, 1261.43], [98, 1272.30]],
+         'regalo' => [111, 290.12]],
+        ['id' => 'vinagre', 'nombre' => 'Kit Vinagre surtido',
+         'items' => [[1536, 930.53], [1540, 930.53], [1541, 930.53]], // naranja y manzana: mismo costo que limón (por confirmar)
+         'regalo' => [1538, 741.02]],
+        ['id' => 'auto', 'nombre' => 'Kit Auto',
+         'items' => [[283, 1141.07], [469, 672.31], [241, 1235.23]],
+         'regalo' => [20, 263.21]],
+        ['id' => 'taller', 'nombre' => 'Kit Taller',
+         'items' => [[146, 1017.75], [230, 1331.61], [126, 1175.94]],
+         'regalo' => [467, 688.28]],
+    ],
+
+    'sinpe' => '8994-4763',
+    'mensaje_estado' => 'Buenas, le compartimos su estado de cuenta con Químicas ARJI al {fecha}. Cualquier consulta, con gusto le ayudamos.',
+];

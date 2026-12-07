@@ -1,0 +1,283 @@
+<?php
+// Puente entre la app de los agentes de ventas (tablets) y Odoo.
+// Cada agente entra con su PIN y SOLO ve y trabaja con los clientes de su cartera (campo Vendedor del cliente).
+// Lo único que escribe en Odoo: cotizaciones nuevas (borrador) a nombre del agente, y su nota en el historial.
+declare(strict_types=1);
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+require __DIR__ . '/lib.php';
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Método no permitido', 405);
+
+// ---------- PIN del agente, con bloqueo por intentos ----------
+$ip = $_SERVER['REMOTE_ADDR'] ?? 'x';
+$dirI = __DIR__ . '/.intentos';
+if (!is_dir($dirI)) @mkdir($dirI, 0700);
+$fi = $dirI . '/' . md5($ip);
+$att = is_file($fi) ? (json_decode((string)file_get_contents($fi), true) ?: ['n' => 0, 't' => 0]) : ['n' => 0, 't' => 0];
+if ($att['n'] >= 8 && time() - $att['t'] < 900) fail('Demasiados intentos con PIN incorrecto. Espere 15 minutos.', 429);
+
+$in = json_decode((string)file_get_contents('php://input'), true) ?: [];
+$pin = (string)($_SERVER['HTTP_X_PIN'] ?? '');
+$AG = null;
+foreach (($C['agentes'] ?? []) as $p => $a) if ($pin !== '' && hash_equals((string)$p, $pin)) $AG = $a;
+if (!$AG) {
+    $n = ($att['n'] >= 8) ? 0 : $att['n'];
+    @file_put_contents($fi, json_encode(['n' => $n + 1, 't' => time()]));
+    usleep(800000);
+    fail('PIN incorrecto', 401);
+}
+if (is_file($fi)) @unlink($fi);
+$AUID = (int)$AG['uid'];          // usuario de Odoo del agente
+$ANOM = (string)$AG['nombre'];    // nombre tal como está en Odoo
+
+// ---------- Cartera ----------
+function cartera(): array {
+    global $AUID; static $c = null;
+    if ($c === null) {
+        $c = ex('res.partner', 'search_read', [[['user_id', '=', $AUID], ['parent_id', '=', false], ['customer_rank', '>', 0]]],
+            ['fields' => ['name', 'vat', 'street', 'street2', 'city', 'state_id', 'mobile', 'phone', 'email', 'property_product_pricelist', 'property_payment_term_id'],
+             'order' => 'name asc']);
+    }
+    return $c;
+}
+function cliente(int $pid): array {
+    foreach (cartera() as $c) if ((int)$c['id'] === $pid) return $c;
+    fail('Ese cliente no es de su cartera.', 403);
+}
+function plId(array $c): int { return m2oid($c['property_product_pricelist']) ?: 1; }
+
+// Precio de la lista del cliente y su IVA, calculados por Odoo
+function precios(array $c, array $ids): array {
+    $ids = array_values(array_unique(array_map('intval', $ids)));
+    if (!$ids) return [];
+    $ps = ex('product.product', 'read', [$ids], ['fields' => ['display_name', 'taxes_id', 'sale_ok', 'active', 'uom_id']]);
+    $tids = [];
+    foreach ($ps as $p) $tids = array_merge($tids, $p['taxes_id']);
+    $tx = $tids ? array_column(ex('account.tax', 'read', [array_values(array_unique($tids))], ['fields' => ['amount', 'amount_type', 'company_id']]), null, 'id') : [];
+    $pl = plId($c); $out = [];
+    foreach ($ps as $p) {
+        if (!$p['sale_ok'] || !$p['active']) continue;
+        $r = ex('product.pricelist', 'price_get', [[$pl], (int)$p['id'], 1, (int)$c['id']]);
+        $iva = 0.0;
+        foreach ($p['taxes_id'] as $t) if (isset($tx[$t]) && $tx[$t]['amount_type'] === 'percent') $iva += (float)$tx[$t]['amount'];
+        $out[(int)$p['id']] = ['precio' => round((float)($r[(string)$pl] ?? 0), 2), 'iva' => $iva, 'taxes' => $p['taxes_id'],
+                               'uom' => m2oid($p['uom_id']), 'nombre' => $p['display_name']];
+    }
+    return $out;
+}
+
+// Compras del cliente en los últimos 12 meses: productos y últimos pedidos
+function historial(int $pid): array {
+    $desde = (new DateTime(hoy()))->modify('-12 months')->format('Y-m-d');
+    $sos = ex('sale.order', 'search_read', [[['partner_id', 'child_of', $pid], ['state', 'in', ['sale', 'done']], ['date_order', '>=', $desde]]],
+        ['fields' => ['name', 'date_order'], 'order' => 'date_order desc', 'limit' => 60]);
+    if (!$sos) return ['pedidos' => [], 'lineas' => []];
+    $ls = ex('sale.order.line', 'search_read', [[['order_id', 'in', array_column($sos, 'id')], ['display_type', '=', false], ['product_id', '!=', false]]],
+        ['fields' => ['order_id', 'product_id', 'product_uom_qty', 'discount']]);
+    return ['pedidos' => $sos, 'lineas' => $ls];
+}
+
+$acc = (string)($in['accion'] ?? '');
+switch ($acc) {
+
+case 'inicio':
+    out(['ok' => true, 'agente' => $ANOM, 'heroes' => array_column($D['heroes'], 'nombre')]);
+
+case 'clientes':
+    $cs = cartera();
+    $ids = array_column($cs, 'id');
+    $venc = [];
+    if ($ids) {
+        $g = ex('account.move', 'read_group', [[['commercial_partner_id', 'in', $ids], ['move_type', '=', 'out_invoice'], ['state', '=', 'posted'],
+            ['payment_state', 'in', ['not_paid', 'partial']], ['invoice_date_due', '<', hoy()]], ['amount_residual', 'commercial_partner_id'], ['commercial_partner_id']],
+            ['lazy' => false]);
+        foreach ($g as $r) $venc[m2oid($r['commercial_partner_id'])] = (float)$r['amount_residual'];
+        $u = ex('account.move', 'read_group', [[['commercial_partner_id', 'in', $ids], ['move_type', '=', 'out_invoice'], ['state', '=', 'posted']],
+            ['invoice_date:max', 'commercial_partner_id'], ['commercial_partner_id']], ['lazy' => false]);
+        $ult = [];
+        foreach ($u as $r) $ult[m2oid($r['commercial_partner_id'])] = $r['invoice_date'] ?? null;
+    }
+    out(['ok' => true, 'clientes' => array_map(fn($c) => [
+        'id' => $c['id'], 'nombre' => $c['name'], 'ced' => $c['vat'] ?: '', 'zona' => trim(($c['city'] ?: '') . ($c['state_id'] ? ', ' . m2o($c['state_id']) : ''), ', '),
+        'lista' => preg_replace('/\s*\(CRC\)$/', '', m2o($c['property_product_pricelist'])), 'plazo' => m2o($c['property_payment_term_id']) ?: 'Contado',
+        'vencido' => round($venc[$c['id']] ?? 0), 'ultima' => $ult[$c['id']] ?? null,
+    ], $cs)]);
+
+case 'cliente':
+    $c = cliente((int)($in['id'] ?? 0));
+    $ab = abiertas((int)$c['id']);
+    $h = historial((int)$c['id']);
+    // ¿Qué lleva casi siempre? (en sus últimos 10 pedidos)
+    $ult10 = array_slice(array_column($h['pedidos'], 'id'), 0, 10);
+    $cuenta = []; $cants = []; $compro = [];
+    foreach ($h['lineas'] as $l) {
+        $prod = m2oid($l['product_id']);
+        $compro[$prod] = m2o($l['product_id']);
+        if ($l['discount'] >= 99.9 || !in_array(m2oid($l['order_id']), $ult10, true)) continue;
+        $cuenta[$prod][m2oid($l['order_id'])] = true;
+        $cants[$prod][] = (float)$l['product_uom_qty'];
+    }
+    $siempre = [];
+    if (count($ult10) >= 3) {
+        foreach ($cuenta as $prod => $os) {
+            $n = count($os);
+            if ($n / count($ult10) >= 0.6) {
+                $q = $cants[$prod]; sort($q);
+                $siempre[] = ['id' => $prod, 'nombre' => $compro[$prod], 'veces' => $n, 'de' => count($ult10), 'cant' => $q[intdiv(count($q), 2)]];
+            }
+        }
+        usort($siempre, fn($a, $b) => $b['veces'] <=> $a['veces']);
+    }
+    // Productos héroe que nunca ha comprado
+    $nunca = [];
+    foreach ($D['heroes'] as $hh) {
+        $ya = false;
+        foreach ($compro as $nom) if (str_contains(sinTildes($nom), $hh['buscar'])) { $ya = true; break; }
+        if (!$ya) $nunca[] = $hh['nombre'];
+    }
+    // Kits que le sirven: le falta algún producto y deja la ganancia mínima con su lista de precios
+    $kits = [];
+    $idsK = [];
+    foreach ($D['kits'] as $k) { foreach ($k['items'] as $it) $idsK[] = $it[0]; $idsK[] = $k['regalo'][0]; }
+    $pk = precios($c, $idsK);
+    foreach ($D['kits'] as $k) {
+        $falta = array_filter($k['items'], fn($it) => !isset($compro[$it[0]]));
+        if (!$falta) continue;
+        $venta = 0.0; $costo = (float)$k['regalo'][1]; $ok = isset($pk[$k['regalo'][0]]);
+        foreach ($k['items'] as $it) { if (!isset($pk[$it[0]])) $ok = false; $venta += $pk[$it[0]]['precio'] ?? 0; $costo += $it[1]; }
+        if (!$ok || $costo <= 0 || ($venta / $costo - 1) < $D['min_ganancia']) continue;
+        $kits[] = ['id' => $k['id'], 'nombre' => $k['nombre'], 'items' => array_map(fn($it) => ['id' => $it[0], 'nombre' => $pk[$it[0]]['nombre']], $k['items']),
+                   'regalo' => ['id' => $k['regalo'][0], 'nombre' => $pk[$k['regalo'][0]]['nombre']], 'falta' => count($falta)];
+    }
+    // Cupón del sorteo (con IVA)
+    $cup = null; $cf = $D['cupon'];
+    $excl = false;
+    foreach ($cf['excluir'] as $w) if (str_contains(sinTildes($c['name']), $w)) $excl = true;
+    if (!$excl && hoy() >= $cf['desde'] && hoy() <= $cf['hasta']) {
+        $g = ex('account.move', 'read_group', [[['commercial_partner_id', '=', (int)$c['id']], ['move_type', 'in', ['out_invoice', 'out_refund']], ['state', '=', 'posted'],
+            ['invoice_date', '>=', $cf['desde']], ['invoice_date', '<=', $cf['hasta']]], ['amount_total_signed'], []], ['lazy' => false]);
+        $cup = ['comprado' => round((float)($g[0]['amount_total_signed'] ?? 0)), 'monto' => $cf['monto'], 'hasta' => $cf['hasta']];
+    }
+    // Último pedido (para repetirlo)
+    $ultimo = [];
+    if ($h['pedidos']) foreach ($h['lineas'] as $l) if (m2oid($l['order_id']) === (int)$h['pedidos'][0]['id'] && $l['discount'] < 99.9)
+        $ultimo[] = ['id' => m2oid($l['product_id']), 'cant' => (float)$l['product_uom_qty']];
+    out(['ok' => true, 'cliente' => [
+        'id' => $c['id'], 'nombre' => $c['name'], 'dir' => trim(implode(', ', array_filter([$c['street'], $c['street2'], $c['city'], m2o($c['state_id'])]))),
+        'lista' => preg_replace('/\s*\(CRC\)$/', '', m2o($c['property_product_pricelist'])), 'plazo' => m2o($c['property_payment_term_id']) ?: 'Contado',
+        'tel' => $c['mobile'] ?: $c['phone'] ?: '', 'correo' => $c['email'] ?: '',
+    ], 'cuenta' => $ab['totales'], 'abiertas' => count($ab['facturas']), 'siempre' => array_slice($siempre, 0, 4), 'nunca' => $nunca,
+       'kits' => $kits, 'cupon' => $cup, 'ultimo' => $ultimo, 'ultimoNum' => $h['pedidos'][0]['name'] ?? null]);
+
+case 'productos':
+    $f = __DIR__ . '/.cache/productos.json';
+    if (!is_file($f) || filemtime($f) < time() - 3600) {
+        $ps = ex('product.product', 'search_read', [[['sale_ok', '=', true], ['active', '=', true], ['type', 'in', ['product', 'consu']]]],
+            ['fields' => ['display_name', 'default_code', 'categ_id'], 'order' => 'name asc']);
+        $lista = array_map(fn($p) => ['id' => $p['id'], 'nombre' => preg_replace('/^\[[^\]]*\]\s*/', '', $p['display_name']),
+                                      'cod' => $p['default_code'] ?: '', 'cat' => m2o($p['categ_id'])], $ps);
+        @mkdir(__DIR__ . '/.cache', 0700);
+        @file_put_contents($f, json_encode($lista, JSON_UNESCAPED_UNICODE));
+    }
+    out(['ok' => true, 'productos' => json_decode((string)file_get_contents($f), true)]);
+
+case 'precios':
+    $c = cliente((int)($in['cliente'] ?? 0));
+    $ids = array_slice(array_map('intval', (array)($in['ids'] ?? [])), 0, 60);
+    $p = precios($c, $ids);
+    out(['ok' => true, 'precios' => array_map(fn($x) => ['precio' => $x['precio'], 'iva' => $x['iva']], $p)]);
+
+case 'crear':
+    $c = cliente((int)($in['cliente'] ?? 0));
+    $ls = (array)($in['lineas'] ?? []);
+    if (!$ls || count($ls) > 120) fail('El pedido está vacío o tiene demasiadas líneas.');
+    $ids = [];
+    foreach ($ls as $l) {
+        $q = (float)($l['cant'] ?? 0);
+        if ($q <= 0 || $q > 100000) fail('Hay una cantidad que no es válida.');
+        $ids[] = (int)($l['id'] ?? 0);
+    }
+    $p = precios($c, $ids);
+    // Las bonificaciones solo pueden venir de un kit, con el regalo del kit y la cantidad de kits
+    $regalos = [];
+    foreach ($D['kits'] as $k) $regalos[(int)$k['regalo'][0]] = true;
+    $orden = [];
+    foreach ($ls as $l) {
+        $id = (int)$l['id']; $bon = !empty($l['bonif']);
+        if (!isset($p[$id])) fail('Un producto ya no está a la venta. Quítelo y vuelva a intentar.');
+        if ($bon && !isset($regalos[$id])) fail('Solo los regalos de los kits pueden ir como bonificación.');
+        $orden[] = [0, 0, ['product_id' => $id, 'name' => $p[$id]['nombre'], 'product_uom_qty' => (float)$l['cant'], 'product_uom' => $p[$id]['uom'],
+                           'price_unit' => $p[$id]['precio'], 'discount' => $bon ? 100.0 : 0.0, 'tax_id' => [[6, 0, $p[$id]['taxes']]]]];
+    }
+    $vals = ['partner_id' => (int)$c['id'], 'user_id' => $AUID, 'pricelist_id' => plId($c), 'order_line' => $orden];
+    if (m2oid($c['property_payment_term_id'])) $vals['payment_term_id'] = m2oid($c['property_payment_term_id']);
+    $u = ex('res.users', 'read', [[$AUID]], ['fields' => ['sale_team_id']]);
+    if ($u && m2oid($u[0]['sale_team_id'])) $vals['team_id'] = m2oid($u[0]['sale_team_id']);
+    $soId = (int)ex('sale.order', 'create', [$vals]);
+    $nota = trim(mb_substr((string)($in['nota'] ?? ''), 0, 1000));
+    $msg = 'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.' . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
+    ex('sale.order', 'message_post', [[$soId]], ['body' => $msg, 'message_type' => 'comment', 'subtype_xmlid' => 'mail.mt_note']);
+    $so = ex('sale.order', 'read', [[$soId]], ['fields' => ['name', 'amount_total']]);
+    out(['ok' => true, 'pedido' => $so[0]['name'], 'total' => $so[0]['amount_total']]);
+
+case 'pedidos':
+    $desde = (new DateTime(hoy()))->modify('-45 days')->format('Y-m-d');
+    $sos = ex('sale.order', 'search_read', [[['user_id', '=', $AUID], ['date_order', '>=', $desde]]],
+        ['fields' => ['name', 'partner_id', 'date_order', 'amount_total', 'state', 'invoice_status', 'picking_ids'], 'order' => 'date_order desc', 'limit' => 200]);
+    $pids = [];
+    foreach ($sos as $s) $pids = array_merge($pids, $s['picking_ids']);
+    $pk = $pids ? array_column(ex('stock.picking', 'read', [array_values(array_unique($pids))], ['fields' => ['state', 'x_alisto_lock', 'x_esperando_producto', 'picking_type_code']]), null, 'id') : [];
+    $res = [];
+    foreach ($sos as $s) {
+        $e = 'Confirmado';
+        if (in_array($s['state'], ['draft', 'sent'], true)) $e = 'Cotización enviada';
+        elseif ($s['state'] === 'cancel') $e = 'Cancelado';
+        elseif ($s['invoice_status'] === 'invoiced') $e = 'Facturado';
+        else {
+            $out = array_filter(array_map(fn($i) => $pk[$i] ?? null, $s['picking_ids']), fn($p) => $p && $p['picking_type_code'] === 'outgoing' && $p['state'] !== 'cancel');
+            foreach ($out as $p) {
+                if ($p['state'] === 'done') $e = 'Alistado';
+                elseif ($p['x_esperando_producto']) $e = 'Esperando producto';
+                elseif ($p['x_alisto_lock']) $e = 'Alistando';
+            }
+        }
+        $res[] = ['num' => $s['name'], 'cliente' => m2o($s['partner_id']), 'fecha' => $s['date_order'], 'total' => (float)$s['amount_total'], 'estado' => $e];
+    }
+    out(['ok' => true, 'pedidos' => $res]);
+
+case 'estado':
+    $c = cliente((int)($in['id'] ?? 0));
+    $ab = abiertas((int)$c['id']);
+    $link = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com') . '/ec.php?t=' . tokenEstado((int)$c['id']);
+    $fecha = (new DateTime(hoy()))->format('d/m/Y');
+    out(['ok' => true, 'cliente' => ['nombre' => $c['name'], 'tel' => $c['mobile'] ?: $c['phone'] ?: '', 'correo' => $c['email'] ?: '',
+         'plazo' => m2o($c['property_payment_term_id']) ?: 'Contado'], 'totales' => $ab['totales'], 'facturas' => $ab['facturas'],
+         'link' => $link, 'mensaje' => str_replace('{fecha}', $fecha, $D['mensaje_estado'])]);
+
+case 'meta':
+    $meta = (float)($D['metas'][$ANOM] ?? 0);
+    $ini = (new DateTime(hoy()))->format('Y-m-01');
+    $g = ex('account.invoice.report', 'read_group', [[['invoice_user_id', '=', $AUID], ['state', '=', 'posted'], ['move_type', 'in', ['out_invoice', 'out_refund']],
+        ['invoice_date', '>=', $ini], ['invoice_date', '<=', hoy()]], ['price_subtotal'], []], ['lazy' => false]);
+    $fact = round((float)($g[0]['price_subtotal'] ?? 0));
+    // Vencido de más de 30 días de toda su cartera, hoy y al inicio del mes (foto guardada la primera vez que se consulta en el mes)
+    $ids = array_column(cartera(), 'id');
+    $corte = (new DateTime(hoy()))->modify('-30 days')->format('Y-m-d');
+    $v = $ids ? ex('account.move', 'read_group', [[['commercial_partner_id', 'in', $ids], ['move_type', '=', 'out_invoice'], ['state', '=', 'posted'],
+        ['payment_state', 'in', ['not_paid', 'partial']], ['invoice_date_due', '<', $corte]], ['amount_residual'], []], ['lazy' => false]) : [];
+    $v30 = round((float)($v[0]['amount_residual'] ?? 0));
+    $dir = __DIR__ . '/.metas'; @mkdir($dir, 0700);
+    $ff = $dir . '/' . substr($ini, 0, 7) . '-' . $AUID . '.json';
+    if (!is_file($ff)) @file_put_contents($ff, json_encode(['v30' => $v30, 'fecha' => hoy()]));
+    $foto = json_decode((string)@file_get_contents($ff), true) ?: ['v30' => $v30, 'fecha' => hoy()];
+    // Días hábiles (lunes a viernes) que quedan en el mes, contando hoy
+    $d = new DateTime(hoy()); $fin = (clone $d)->modify('last day of this month'); $hab = 0;
+    while ($d <= $fin) { if ((int)$d->format('N') <= 5) $hab++; $d->modify('+1 day'); }
+    out(['ok' => true, 'meta' => $meta, 'bono' => round($meta * $D['bono_pct']), 'bonoMonto' => $D['bono_monto'], 'facturado' => $fact,
+         'v30' => $v30, 'v30Inicio' => (float)$foto['v30'], 'fotoFecha' => $foto['fecha'], 'diasHabiles' => $hab]);
+
+default:
+    fail('Acción no válida.');
+}

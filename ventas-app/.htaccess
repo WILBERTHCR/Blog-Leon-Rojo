@@ -1,0 +1,10 @@
+# Proteger archivos internos (la clave de Odoo y los PIN viven en config.php, solo en el servidor)
+<FilesMatch "^(config|datos|lib)\.php$">
+  Require all denied
+</FilesMatch>
+RedirectMatch 404 /\.(intentos|cache|metas)
+Options -Indexes
+# Forzar https
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
