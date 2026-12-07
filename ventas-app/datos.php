@@ -3,14 +3,14 @@
 // Decididos por Wilberth el 7 dic 2026.
 return [
     // Metas mensuales de venta facturada SIN IVA (restando notas de crédito), por usuario de Odoo (nombre exacto).
-    // Bono: llegar al 110 % de la meta Y que el vencido de más de 30 días de su cartera no suba frente al inicio del mes.
+    // Bono (7 dic 2026): ₡60.000 al llegar al 100 % de la meta o pasarla, Y que el vencido de más de 30 días de su cartera no suba frente al inicio del mes.
     'metas' => [
         'Randall Morales' => 26200000,
         'Jose Elizondo'   => 14500000,
         'Allan Gutierrez' => 9500000,
     ],
-    'bono_pct'   => 1.10,
-    'bono_monto' => 50000,
+    'bono_pct'   => 1.00,
+    'bono_monto' => 60000,
 
     // Sorteo navideño 2026: un cupón por cada ₡75.000 comprados CON IVA entre estas fechas.
     'cupon' => [

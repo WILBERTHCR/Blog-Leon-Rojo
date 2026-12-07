@@ -232,12 +232,12 @@ function enviar(){cerrarModal();hacer(async()=>{
 // ---------- 3. mis pedidos y meta ----------
 function vistaMis(){
   const m=S.meta;let h="";
-  if(m&&m.meta){const pct=m.facturado/m.meta*100,esc110=135,falta=Math.max(0,m.bono-m.facturado),dia=m.diasHabiles?falta/m.diasHabiles:falta,subio=m.v30>m.v30Inicio;
+  if(m&&m.meta){const pct=m.facturado/m.meta*100,esc110=125,falta=Math.max(0,m.bono-m.facturado),dia=m.diasHabiles?falta/m.diasHabiles:falta,subio=m.v30>m.v30Inicio;
     h+=`<div class="metas"><div class="card" style="padding:16px 20px"><span class="lbl">Ventas del mes (facturado sin IVA)</span>
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px"><b style="font-size:26px">${col(m.facturado)}</b><span style="color:var(--gris)">${Math.round(pct)} % de su meta de ${millones(m.meta)}</span></div>
-      <div class="mbar" style="margin-top:34px"><i style="width:${Math.min(100,pct/esc110*100)}%;background:${pct>=110?"#16a34a":"var(--rojo)"}"></i>
-        <div class="mk" style="left:${100/esc110*100}%"><span style="left:auto;right:4px;transform:none">Meta ${millones(m.meta)}</span></div><div class="mk" style="left:${110/esc110*100}%"><span style="top:-24px;left:4px;transform:none">Bono ${millones(m.bono)}</span></div></div>
-      <div style="font-size:15px">${falta>0?`Le faltan <b>${col(falta)}</b> para el bono: unos <b>${col(dia)}</b> por día hábil (${m.diasHabiles} días hábiles).`:`<b style="color:var(--verde)">¡Ya llegó al 110 %!</b>`}</div></div>
+      <div class="mbar" style="margin-top:34px"><i style="width:${Math.min(100,pct/esc110*100)}%;background:${m.facturado>=m.bono?"#16a34a":"var(--rojo)"}"></i>
+        ${m.bono>m.meta?`<div class="mk" style="left:${100/esc110*100}%"><span style="left:auto;right:4px;transform:none">Meta ${millones(m.meta)}</span></div><div class="mk" style="left:${m.bono/m.meta*100/esc110*100}%"><span style="top:-24px;left:4px;transform:none">Bono ${millones(m.bono)}</span></div>`:`<div class="mk" style="left:${100/esc110*100}%"><span style="top:-24px;left:auto;right:4px;transform:none">Meta ${millones(m.meta)} · bono ${col(m.bonoMonto)}</span></div>`}</div>
+      <div style="font-size:15px">${falta>0?`Le faltan <b>${col(falta)}</b> para el bono: unos <b>${col(dia)}</b> por día hábil (${m.diasHabiles} días hábiles).`:`<b style="color:var(--verde)">¡Ya llegó a la meta! Bono de ${col(m.bonoMonto)} si su vencido de más de 30 días no sube.</b>`}</div></div>
       <div class="card" style="padding:16px 20px"><span class="lbl">Cartera: vencido de más de 30 días</span>
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px"><b style="font-size:26px;color:${subio?"var(--rojo2)":"var(--verde)"}">${col(m.v30)}</b><span style="color:var(--gris)">al ${fecha(m.fotoFecha)}: ${col(m.v30Inicio)}</span></div>
       <p style="margin:10px 0 0;font-size:15px">${subio?`<b style="color:var(--rojo2)">Subió ${col(m.v30-m.v30Inicio)}.</b> Si termina el mes así, no hay bono aunque llegue a la meta.`:`<b style="color:var(--verde)">No ha subido.</b> Siga así para que el bono cuente.`}</p></div></div>`}
