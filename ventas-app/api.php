@@ -49,7 +49,7 @@ function cliente(int $pid): array {
 function plId(array $c): int { return m2oid($c['property_product_pricelist']) ?: 1; }
 
 // Precio de la lista del cliente y su IVA, calculados por Odoo
-function precios(array $c, array $ids): array {
+function precios(array $c, array $ids, array $cants = []): array {
     $ids = array_values(array_unique(array_map('intval', $ids)));
     if (!$ids) return [];
     $ps = ex('product.product', 'read', [$ids], ['fields' => ['display_name', 'taxes_id', 'sale_ok', 'active', 'uom_id']]);
@@ -59,7 +59,9 @@ function precios(array $c, array $ids): array {
     $pl = plId($c); $out = [];
     foreach ($ps as $p) {
         if (!$p['sale_ok'] || !$p['active']) continue;
-        $r = ex('product.pricelist', 'price_get', [[$pl], (int)$p['id'], 1, (int)$c['id']]);
+        // Con la cantidad real: algunas listas (Distribuidor, Mostrador, Everest) bajan el precio por cantidad
+        $q = max(1.0, (float)($cants[(int)$p['id']] ?? 1));
+        $r = ex('product.pricelist', 'price_get', [[$pl], (int)$p['id'], $q, (int)$c['id']]);
         $iva = 0.0;
         foreach ($p['taxes_id'] as $t) if (isset($tx[$t]) && $tx[$t]['amount_type'] === 'percent') $iva += (float)$tx[$t]['amount'];
         $out[(int)$p['id']] = ['precio' => round((float)($r[(string)$pl] ?? 0), 2), 'iva' => $iva, 'taxes' => $p['taxes_id'],
@@ -188,20 +190,37 @@ case 'productos':
 case 'precios':
     $c = cliente((int)($in['cliente'] ?? 0));
     $ids = array_slice(array_map('intval', (array)($in['ids'] ?? [])), 0, 60);
-    $p = precios($c, $ids);
+    $cq = [];
+    foreach ((array)($in['cants'] ?? []) as $k => $v) $cq[(int)$k] = (float)$v;
+    $p = precios($c, $ids, $cq);
     out(['ok' => true, 'precios' => array_map(fn($x) => ['precio' => $x['precio'], 'iva' => $x['iva']], $p)]);
 
 case 'crear':
     $c = cliente((int)($in['cliente'] ?? 0));
+    // Si la señal se cae al enviar y el agente reintenta, no se crea el pedido dos veces
+    $clave = preg_replace('/[^A-Za-z0-9]/', '', (string)($in['clave'] ?? ''));
+    $dirC = __DIR__ . '/.cache/creados'; if (!is_dir($dirC)) @mkdir($dirC, 0700, true);
+    $fc = $clave !== '' ? $dirC . '/' . md5($AUID . '-' . $clave) : '';
+    if ($fc && is_file($fc)) { $prev = json_decode((string)file_get_contents($fc), true); if ($prev) out($prev); }
     $ls = (array)($in['lineas'] ?? []);
     if (!$ls || count($ls) > 120) fail('El pedido está vacío o tiene demasiadas líneas.');
-    $ids = [];
+    $ids = []; $cq = []; $vend = [];
     foreach ($ls as $l) {
         $q = (float)($l['cant'] ?? 0);
         if ($q <= 0 || $q > 100000) fail('Hay una cantidad que no es válida.');
         $ids[] = (int)($l['id'] ?? 0);
+        if (empty($l['bonif'])) { $cq[(int)$l['id']] = ($cq[(int)$l['id']] ?? 0) + $q; $vend[(int)$l['id']] = ($vend[(int)$l['id']] ?? 0) + $q; }
     }
-    $p = precios($c, $ids);
+    $p = precios($c, $ids, $cq);
+    // Regalos: como máximo un regalo por cada kit completo que lleva el pedido
+    $maxReg = [];
+    foreach ($D['kits'] as $k) {
+        $comp = min(array_map(fn($it) => (float)($vend[(int)$it[0]] ?? 0), $k['items']));
+        $maxReg[(int)$k['regalo'][0]] = ($maxReg[(int)$k['regalo'][0]] ?? 0) + floor($comp);
+    }
+    $regPedido = [];
+    foreach ($ls as $l) if (!empty($l['bonif'])) $regPedido[(int)$l['id']] = ($regPedido[(int)$l['id']] ?? 0) + (float)$l['cant'];
+    foreach ($regPedido as $rid => $rq) if ($rq > ($maxReg[$rid] ?? 0)) fail('Hay más regalos que kits completos en el pedido. Revise las cantidades.');
     // Las bonificaciones solo pueden venir de un kit, con el regalo del kit y la cantidad de kits
     $regalos = [];
     foreach ($D['kits'] as $k) $regalos[(int)$k['regalo'][0]] = true;
@@ -222,9 +241,11 @@ case 'crear':
     $msg = 'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.' . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
     ex('sale.order', 'message_post', [[$soId]], ['body' => $msg, 'message_type' => 'comment', 'subtype_xmlid' => 'mail.mt_note']);
     $so = ex('sale.order', 'read', [[$soId]], ['fields' => ['name', 'amount_total']]);
-    out(['ok' => true, 'pedido' => $so[0]['name'], 'total' => $so[0]['amount_total'],
+    $res = ['ok' => true, 'pedido' => $so[0]['name'], 'total' => $so[0]['amount_total'],
          'cotLink' => 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com') . '/cot.php?t=' . firmar('cot', $soId, 30),
-         'tel' => $c['mobile'] ?: $c['phone'] ?: '', 'correo' => $c['email'] ?: '', 'cliente' => $c['name']]);
+         'tel' => $c['mobile'] ?: $c['phone'] ?: '', 'correo' => $c['email'] ?: '', 'cliente' => $c['name']];
+    if ($fc) @file_put_contents($fc, json_encode($res, JSON_UNESCAPED_UNICODE));
+    out($res);
 
 case 'pedidos':
     $desde = (new DateTime(hoy()))->modify('-45 days')->format('Y-m-d');

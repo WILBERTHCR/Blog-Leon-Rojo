@@ -129,7 +129,7 @@ function panelCliente(){
    <button class="btn b-rojo" style="height:58px;font-size:18px;margin-top:8px" onclick="empezar(false)">Empezar pedido →</button>`;
 }
 function empezar(repetir){
-  S.carrito=[];S.nota="";
+  S.carrito=[];S.nota="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
   if(repetir)S.sel.ultimo.forEach(l=>agregar(l.id,l.cant,false,null,true));
   S.vista="pedido";render();window.scrollTo(0,0);
   hacer(async()=>{
@@ -144,11 +144,12 @@ function prodNombre(id){const p=(S.productos||[]).find(x=>x.id===id);if(p)return
   for(const k of S.sel?.kits||[]){for(const i of k.items)if(i.id===id)return i.nombre.replace(/^\[[^\]]*\]\s*/,"");if(k.regalo.id===id)return k.regalo.nombre.replace(/^\[[^\]]*\]\s*/,"")}
   for(const s of S.sel?.siempre||[])if(s.id===id)return s.nombre.replace(/^\[[^\]]*\]\s*/,"");return "Producto "+id}
 async function traerPrecios(ids){const f=[...new Set(ids)].filter(i=>!S.precios[i]);if(!f.length)return;
-  const j=await api("precios",{cliente:S.sel.cliente.id,ids:f});Object.assign(S.precios,j.precios);
+  const cants={};S.carrito.forEach(l=>{if(!l.bonif)cants[l.id]=(cants[l.id]||0)+l.cant});
+  const j=await api("precios",{cliente:S.sel.cliente.id,ids:f,cants});Object.assign(S.precios,j.precios);
   f.forEach(i=>{if(!S.precios[i])S.precios[i]={precio:null,iva:0}})}
 function agregar(id,cant,bonif,kit,sinRender){
   const l=S.carrito.find(x=>x.id===id&&!!x.bonif===!!bonif);
-  if(l)l.cant=Math.round((l.cant+cant)*1000)/1000;else S.carrito.push({id,cant,bonif:!!bonif,kit:kit||null,nombre:prodNombre(id)});
+  if(l){l.cant=Math.round((l.cant+cant)*1000)/1000;if(!bonif)delete S.precios[id]}else S.carrito.push({id,cant,bonif:!!bonif,kit:kit||null,nombre:prodNombre(id)});
   if(sinRender)return;
   pintarPedido();pedirPrecios();
 }
@@ -164,11 +165,13 @@ async function pedirPrecios(){
 function agregarKit(kid){const k=S.sel.kits.find(x=>x.id===kid);if(!k)return;
   k.items.forEach(i=>agregar(i.id,1,false,kid,true));agregar(k.regalo.id,1,true,kid,true);
   pintarPedido();pedirPrecios();toast(k.nombre+" agregado")}
+// Al cambiar una cantidad se vuelve a pedir el precio (algunas listas bajan el precio por cantidad)
+function recotizar(id){delete S.precios[id];pedirPrecios()}
 function cambiar(i,d){const l=S.carrito[i];if(!l)return;
   if(l.bonif&&l.kit){toast("El regalo del kit cambia solo con los productos del kit.");return}
-  l.cant=Math.max(0,Math.round((l.cant+d)*1000)/1000);if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
+  l.cant=Math.max(0,Math.round((l.cant+d)*1000)/1000);if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido();if(l.cant>0&&!l.bonif)recotizar(l.id)}
 function quitar(i){const l=S.carrito[i];if(!l)return;S.carrito.splice(i,1);ajustarRegalos();pintarPedido();toast((l.bonif?"Regalo quitado: ":"Quitado: ")+l.nombre)}
-function fijar(i,v){const l=S.carrito[i];if(!l)return;const n=Math.max(0,Number(String(v).replace(",","."))||0);l.cant=Math.round(n*1000)/1000;if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
+function fijar(i,v){const l=S.carrito[i];if(!l)return;const n=Math.max(0,Number(String(v).replace(",","."))||0);l.cant=Math.round(n*1000)/1000;if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido();if(l.cant>0&&!l.bonif)recotizar(l.id)}
 // El regalo de cada kit nunca puede ser más que la cantidad de kits completos del pedido
 function ajustarRegalos(){
   for(const k of S.sel?.kits||[]){
@@ -230,7 +233,7 @@ function confirmar(){const t=totales();
   modal(`<h2>¿Enviar la cotización?</h2><p>Cliente: <b>${esc(S.sel.cliente.nombre)}</b><br>${S.carrito.length} líneas · Total con IVA <b>${col(t.total)}</b></p><p style="font-size:14px;color:var(--gris)">Queda en Odoo como cotización a su nombre. La oficina la revisa y la confirma para que pase a alisto.</p>
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Revisar otra vez</button><button class="btn b-rojo" onclick="enviar()">Sí, enviar</button></div>`)}
 function enviar(){cerrarModal();hacer(async()=>{
-  const j=await api("crear",{cliente:S.sel.cliente.id,nota:S.nota,lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif}))});
+  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,nota:S.nota,lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif}))});
   S.carrito=[];S.nota="";S.vista="clientes";render();
   modal(`<h2>Cotización enviada</h2><p>Quedó en Odoo como <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
    <p style="font-size:15px">¿Se la manda también al cliente?</p>
