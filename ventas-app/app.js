@@ -204,7 +204,7 @@ function pintarPedido(){
   $("izq").innerHTML=panelAvisos()+`<label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
      <input id="bp" placeholder="Buscar producto o código" value="${esc(S.buscarP)}" oninput="S.buscarP=this.value;$('grid').innerHTML=gridProductos()"></label>
      <div class="chips">${cats().map(c=>`<button class="${c===S.cat?"on":""}" onclick="S.cat=this.dataset.c;pintarPedido()" data-c="${esc(c)}">${esc(c)}</button>`).join("")}</div>
-     <div class="grid" id="grid">${gridProductos()}</div>`;
+     <div class="grid" id="grid">${gridProductos()}</div>${panelKits()}`;
   $("der").innerHTML=panelCarrito();
 }
 function cats(){const s=new Set((S.productos||[]).map(grupo));return ["Todos",...[...GRUPOS.map(g=>g[0]),"Seguridad","Tubería","Otros"].filter(g=>s.has(g))]}
@@ -217,16 +217,20 @@ function gridProductos(){
     return `<div class="prod"><div class="foto">${foto(p.nombre,p.id)}</div><b>${esc(p.nombre)}</b><small>Cód. ${esc(p.cod||"—")}</small>
     <button class="add ${en?"ya":""}" onclick="agregar(${p.id},1)">${en?"✓ "+en.cant+" en el pedido · sumar 1":"+ Agregar"}</button></div>`}).join("");
 }
+// Avisos en franjas delgadas arriba de los productos (los kits van abajo de los productos, pedido del usuario 7 dic 2026)
 function panelAvisos(){
   const s=S.sel,h=[];if(!s)return "";
-  const t=totales();
+  if(s.cuenta.vencido>0)h.push(`<div class="franja" style="--c:var(--rojo2)"><b>⚠ Saldo vencido ${col(s.cuenta.vencido)}</b><span>Recuérdeselo antes de cerrar el pedido</span></div>`);
   for(const x of s.siempre){if(S.carrito.some(l=>l.id===x.id&&!l.bonif))continue;
-    h.push(`<div class="aviso" style="--c:var(--rojo)"><span class="t">Siempre lo lleva</span><span class="x">${esc(x.nombre.replace(/^\[[^\]]*\]\s*/,""))}</span><small>Está en ${x.veces} de sus últimos ${x.de} pedidos</small><button onclick="agregar(${x.id},${x.cant})">+ Agregar ${x.cant}</button></div>`)}
-  for(const k of s.kits){if(S.carrito.some(l=>l.kit===k.id))continue;
-    h.push(`<div class="aviso" style="--c:#1d4ed8"><span class="t">Kit recomendado</span><span class="x">${esc(k.nombre)}: ${esc(k.items.map(i=>i.nombre.replace(/^\[[^\]]*\]\s*/,"")).join(" + "))}</span><small>Regalo: 1 ${esc(k.regalo.nombre.replace(/^\[[^\]]*\]\s*/,""))}</small><button onclick="agregarKit('${k.id}')">+ Agregar kit</button></div>`)}
-  if(s.cuenta.vencido>0)h.push(`<div class="aviso" style="--c:var(--rojo2)"><span class="t">Saldo vencido</span><span class="x">${col(s.cuenta.vencido)} vencidos</span><small>Recuérdeselo antes de cerrar el pedido</small></div>`);
-  return (h.length?`<div class="avisos">${h.join("")}</div>`:"")+(s.nunca.length?`<div class="nunca"><span class="lbl">Nunca le ha comprado</span> &nbsp;${esc(s.nunca.join(" · "))} — productos héroe de LEON ROJO, ofrézcaselos.</div>`:"");
+    h.push(`<div class="franja" style="--c:var(--rojo)"><b>Siempre lo lleva:</b><span>${esc(x.nombre.replace(/^\[[^\]]*\]\s*/,""))} · ${x.veces} de ${x.de} pedidos</span><button onclick="agregar(${x.id},${x.cant})">+ Agregar ${x.cant}</button></div>`)}
+  const nk=s.kits.filter(k=>!S.carrito.some(l=>l.kit===k.id)).length;
+  if(nk)h.push(`<div class="franja" style="--c:#1d4ed8"><b>🎁 ${nk} ${nk===1?"kit recomendado":"kits recomendados"}</b><span>con regalo, abajo de los productos</span><button style="background:#1d4ed8" onclick="document.getElementById('kits')?.scrollIntoView({behavior:'smooth'})">Ver kits ↓</button></div>`);
+  if(s.nunca.length)h.push(`<div class="franja" style="--c:var(--oro)"><b>Nunca le ha comprado:</b><span>${esc(s.nunca.join(" · "))} — ofrézcaselos</span></div>`);
+  return h.length?`<div class="franjas">${h.join("")}</div>`:"";
 }
+function panelKits(){const s=S.sel;if(!s)return "";
+  const ks=s.kits.filter(k=>!S.carrito.some(l=>l.kit===k.id));if(!ks.length)return "";
+  return `<div id="kits" style="margin-top:18px"><span class="lbl">Kits recomendados · 1 regalo por cada kit completo</span><div class="avisos" style="margin-top:8px">${ks.map(k=>`<div class="aviso" style="--c:#1d4ed8"><span class="x">${esc(k.nombre)}</span><small>${esc(k.items.map(i=>i.nombre.replace(/^\[[^\]]*\]\s*/,"")).join(" + "))}</small><small><b>Regalo:</b> 1 ${esc(k.regalo.nombre.replace(/^\[[^\]]*\]\s*/,""))}</small><button onclick="agregarKit('${k.id}')">+ Agregar kit</button></div>`).join("")}</div></div>`}
 // Cupón del sorteo: solo aparece cuando el pedido ya tiene monto; 1 cupón por cada monto con IVA de ESTA compra (no se acumula)
 function barraCupon(t){const cu=S.sel?.cupon;if(!cu||!(t.total>0))return "";
   const m=cu.monto,n=Math.floor(t.total/m),falta=m*(n+1)-t.total,pct=Math.round((t.total%m)/m*100);
