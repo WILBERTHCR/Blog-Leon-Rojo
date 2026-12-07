@@ -154,7 +154,14 @@ function tomar(id,aid){
   const a=S.alistadores.find(x=>x.id===aid);cerrarModal();
   hacer(async()=>{S.nombre=a.x_name;try{const j=await api("tomar",{id});abrirPedido(j.pedido,a)}catch(e){S.nombre=null;cargarLista(true);throw e}});
 }
-function abrirPedido(p,a){S.p=p;S.vista="pedido";S.empacador=a.id;S.bultos={};BULTOS.forEach(b=>S.bultos[b[0]]=0);render();window.scrollTo(0,0)}
+// Orden de alisto: galón → litro (incl. 920 ml) → medio → resto; dentro de cada grupo, como vienen en el pedido. Las bonificaciones siguen debajo de su producto.
+function grupoAlisto(nom){const t=tam(norm(nom));return t==="gal"?0:(t==="l"||t==="920"||t==="vl")?1:(t==="1/2"||t==="vl1/2")?2:3}
+function ordenarLineas(ls){
+  const bloques=[];
+  ls.forEach(l=>{const prev=bloques[bloques.length-1];if(l.bonif&&prev&&!prev.huerfano&&prev.items[0].prod===l.prod)prev.items.push(l);else bloques.push({g:grupoAlisto(l.nom),items:[l],huerfano:!!l.bonif})});
+  return bloques.map((b,i)=>[b,i]).sort((x,y)=>x[0].g-y[0].g||x[1]-y[1]).flatMap(x=>x[0].items);
+}
+function abrirPedido(p,a){p.lineas=ordenarLineas(p.lineas||[]);S.p=p;S.vista="pedido";S.empacador=a.id;S.bultos={};BULTOS.forEach(b=>S.bultos[b[0]]=0);render();window.scrollTo(0,0)}
 function soltar(){
   $("modal").innerHTML=`<div class="modal-bg"><div class="modal"><h2>¿Salir del pedido?</h2><p>El pedido queda libre para que otra persona lo tome. Lo que ya marcó se guarda.</p><div class="fila"><button class="btn btn-gris" onclick="cerrarModal()">Seguir alistando</button><button class="btn btn-rojo" onclick="confSoltar()">Sí, salir</button></div></div></div>`;
 }
@@ -177,7 +184,7 @@ function foto(l){
   const src=p||o||w, gen=!p&&!o&&!!w;
   const alt=`<div class=sinfoto>${esc(l.cod||"—").replace(/'/g,"")}</div>`;
   if(!src)return alt;
-  return `<div style="position:relative;width:80px;height:80px;display:flex;align-items:center;justify-content:center"><img src="${src}" alt="" style="max-width:80px;max-height:80px;border-radius:8px" onerror="this.parentNode.outerHTML='${alt.replace(/"/g,"&quot;")}'">${gen?'<span class="fgen">Foto general</span>':''}</div>`;
+  return `<div style="position:relative;width:58px;height:58px;display:flex;align-items:center;justify-content:center"><img src="${src}" alt="" style="max-width:58px;max-height:58px;border-radius:8px" onerror="this.parentNode.outerHTML='${alt.replace(/"/g,"&quot;")}'">${gen?'<span class="fgen">Foto general</span>':''}</div>`;
 }
 function dirHtml(p){return `${p.senas?`<div class="dir">📍 ${esc(p.senas)}</div>`:""}${p.lugar?`<div class="meta" style="font-size:16px;color:#333">${p.senas?"":"📍 "}${esc(p.lugar)}</div>`:""}`}
 function vistaPedido(p){
