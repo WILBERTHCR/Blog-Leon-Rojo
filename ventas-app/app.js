@@ -220,8 +220,6 @@ function gridProductos(){
 function panelAvisos(){
   const s=S.sel,h=[];if(!s)return "";
   const t=totales();
-  if(s.cupon){const tot=t.total,m=s.cupon.monto,n=Math.floor(tot/m),falta=m*(n+1)-tot,pct=Math.round((tot%m)/m*100);
-    h.push(`<div class="aviso" style="--c:var(--oro)"><span class="t">Cupón del sorteo</span><span class="x">${n?`Este pedido da ${n} ${n===1?"cupón":"cupones"}`:"Este pedido todavía no da cupón"}</span><div class="barra"><i style="width:${pct}%;transition:width .4s"></i></div><small>Le faltan ${col(falta)} para ${n+1===1?"el primer cupón":(n+1)+" cupones"} · 1 cupón por cada ${col(m)} con IVA en una sola compra${t.falta?" (calculando precios…)":""} · hasta el ${fecha(s.cupon.hasta)}</small></div>`)}
   for(const x of s.siempre){if(S.carrito.some(l=>l.id===x.id&&!l.bonif))continue;
     h.push(`<div class="aviso" style="--c:var(--rojo)"><span class="t">Siempre lo lleva</span><span class="x">${esc(x.nombre.replace(/^\[[^\]]*\]\s*/,""))}</span><small>Está en ${x.veces} de sus últimos ${x.de} pedidos</small><button onclick="agregar(${x.id},${x.cant})">+ Agregar ${x.cant}</button></div>`)}
   for(const k of s.kits){if(S.carrito.some(l=>l.kit===k.id))continue;
@@ -229,6 +227,12 @@ function panelAvisos(){
   if(s.cuenta.vencido>0)h.push(`<div class="aviso" style="--c:var(--rojo2)"><span class="t">Saldo vencido</span><span class="x">${col(s.cuenta.vencido)} vencidos</span><small>Recuérdeselo antes de cerrar el pedido</small></div>`);
   return (h.length?`<div class="avisos">${h.join("")}</div>`:"")+(s.nunca.length?`<div class="nunca"><span class="lbl">Nunca le ha comprado</span> &nbsp;${esc(s.nunca.join(" · "))} — productos héroe de LEON ROJO, ofrézcaselos.</div>`:"");
 }
+// Cupón del sorteo: solo aparece cuando el pedido ya tiene monto; 1 cupón por cada monto con IVA de ESTA compra (no se acumula)
+function barraCupon(t){const cu=S.sel?.cupon;if(!cu||!(t.total>0))return "";
+  const m=cu.monto,n=Math.floor(t.total/m),falta=m*(n+1)-t.total,pct=Math.round((t.total%m)/m*100);
+  return `<div style="margin:6px 0 4px;padding:8px 10px;border-radius:10px;background:#fbf4e4">
+   <div style="display:flex;justify-content:space-between;gap:8px;font-size:15px"><b style="color:#8a6100">🎟 ${n?`${n} ${n===1?"cupón":"cupones"} del sorteo`:"Sin cupón todavía"}</b><span>faltan <b>${col(falta)}</b> para ${n+1===1?"el 1.º":"el "+(n+1)+".º"}</span></div>
+   <div style="height:8px;background:#efe0bd;border-radius:6px;margin-top:6px;overflow:hidden"><i style="display:block;height:100%;width:${pct}%;background:#c18a00;transition:width .4s"></i></div></div>`}
 function panelCarrito(){
   const t=totales(),c=S.sel?.cliente;
   const ls=S.carrito.map((l,i)=>{const p=S.precios[l.id];
@@ -239,6 +243,7 @@ function panelCarrito(){
    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl">Notas para alistado</span><textarea rows="2" placeholder="Ej.: entregar en la bodega de atrás" oninput="S.nota=this.value">${esc(S.nota)}</textarea></label>
    ${hayAjustes()?`<label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl" style="color:var(--rojo2)">Motivo del descuento o precio (obligatorio)</span><textarea rows="2" placeholder="Ej.: igualamos precio de la competencia" oninput="S.motivo=this.value;$('btnEnv').disabled=this.value.trim().length<4">${esc(S.motivo)}</textarea></label>`:""}
    <div class="tot"><span style="font-weight:700">Total con IVA</span><b>${col(t.total)}</b></div>
+   ${barraCupon(t)}
    <small style="color:var(--gris);margin:2px 0 10px">Precios de la lista ${esc(c?.lista||"")}, calculados por Odoo</small>
    <button id="btnEnv" class="btn b-rojo" style="height:56px;font-size:18px" ${!S.carrito.length||t.falta||S.carrito.some(l=>S.precios[l.id]&&S.precios[l.id].precio==null)||(hayAjustes()&&S.motivo.trim().length<4)?"disabled":""} onclick="confirmar()">Enviar cotización a oficina</button>`;
 }
