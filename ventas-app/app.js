@@ -28,11 +28,27 @@ function ocupado(on){S.cargando=on;let o=$("ocup");if(on&&!o){o=document.createE
 async function hacer(fn){if(S.cargando)return;ocupado(true);try{await fn()}catch(e){aviso("No se pudo",esc(e.message))}finally{ocupado(false)}}
 
 // ---------- fotos (misma lógica que la app de alisto) ----------
-function foto(nombre){
-  const p=fotoPres(nombre),w=fotoWeb(nombre),src=p||w;
-  if(!src)return `<span class="sinf">Sin foto</span>`;
-  return `<img src="${src}" alt="" onerror="this.replaceWith(document.createTextNode(''))">${!p?'<span class="fgen">Foto general</span>':""}`;
+// Orden (igual que alisto): 1) foto de la presentación exacta, 2) foto del producto en Odoo, 3) foto general de la familia
+function foto(nombre,id){
+  const p=fotoPres(nombre),w=fotoWeb(nombre)||"";
+  if(p)return `<img src="${p}" alt="" loading="lazy" data-g="${w}" data-o="${id||""}" onerror="fotoFallo(this)">`;
+  if(id)return `<img src="foto.php?id=${id}" alt="" loading="lazy" data-g="${w}" data-o="" onerror="fotoFallo(this)">`;
+  return w?`<img src="${w}" alt="" loading="lazy" data-g="" data-o="" onerror="fotoFallo(this)"><span class="fgen">Foto general</span>`:`<span class="sinf">Sin foto</span>`;
 }
+function fotoFallo(img){
+  if(img.dataset.o){const o=img.dataset.o;img.dataset.o="";img.src="foto.php?id="+o;return}
+  if(img.dataset.g){const g=img.dataset.g;img.dataset.g="";img.src=g;const t=document.createElement("span");t.className="fgen";t.textContent="Foto general";img.after(t);return}
+  const t=document.createElement("span");t.className="sinf";t.textContent="Sin foto";img.replaceWith(t);
+}
+// Grupos para filtrar (en Odoo casi todo está en la categoría "All")
+const GRUPOS=[["Ácidos y desatoradores",["acido","muriatico","desatorador","potasa","soda caustica"]],["Cloro y piscinas",["cloro","alguicida","sulfato","hipoclorito"]],
+ ["Solventes",["thiner","thinner","aguarras","varsol","canfin","alquitran"]],
+ ["Automotriz",["shampoo","llantil","polish","cera liquida para auto","cera pasta","cera en pasta","coolant","grasa","crema mec","desengrasante industrial","liquido de frenos","restaurador","aromatizante","parabrisas"]],
+ ["Construcción y madera",["cemento","cola blanca","masilla","tapagoteras","acril","arjibond","ebonol","pentacell","kontrol","arjibor","arjicromo","removedor","ocre","formalina","bicromato"]],
+ ["Limpieza",["vinagre","desinfectante","jabon","detergente","limpiador","abrillantador","creolina","cera","suavizante","desoxidante","controlador","desengrasante","quitagrasa","cristales","lavaplatos"]],
+ ["Envases",["envase","valvula","pichinga","vidrio"]]];
+function grupo(p){const c=sinT(p.cat||"");if(c.endsWith("equipo"))return "Seguridad";if(c.endsWith("tuberia"))return "Tubería";
+  const n=sinT(p.nombre);for(const [g,ks] of GRUPOS)if(ks.some(k=>n.includes(k)))return g;return "Otros"}
 
 // ---------- arranque ----------
 async function iniciar(){
@@ -49,7 +65,7 @@ function barra(){
   const m=S.meta,pct=m&&m.meta?Math.round(m.facturado/m.meta*100):null;
   return `<img src="logo.webp" alt="LEON ROJO">
   <button class="tab ${S.vista==="clientes"||S.vista==="pedido"||S.vista==="estado"?"on":""}" onclick="ir('clientes')">Nuevo pedido</button>
-  <button class="tab ${S.vista==="mis"?"on":""}" onclick="ir('mis')">Mis pedidos y meta</button>
+  <button class="tab ${S.vista==="mis"||S.vista==="detalle"?"on":""}" onclick="ir('mis')">Mis pedidos y meta</button>
   <div class="sp"></div>
   ${pct!=null?`<span class="chip meta">Meta ${pct} %<span class="mini"><i style="width:${Math.min(100,pct/1.1)}%"></i></span></span>`:""}
   <span class="chip">${esc(S.agente)}</span>
@@ -143,6 +159,7 @@ function agregarKit(kid){const k=S.sel.kits.find(x=>x.id===kid);if(!k)return;
 function cambiar(i,d){const l=S.carrito[i];if(!l)return;
   if(l.bonif&&l.kit){toast("El regalo del kit cambia solo con los productos del kit.");return}
   l.cant=Math.max(0,Math.round((l.cant+d)*1000)/1000);if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
+function quitar(i){const l=S.carrito[i];if(!l)return;S.carrito.splice(i,1);ajustarRegalos();pintarPedido();toast((l.bonif?"Regalo quitado: ":"Quitado: ")+l.nombre)}
 function fijar(i,v){const l=S.carrito[i];if(!l)return;const n=Math.max(0,Number(String(v).replace(",","."))||0);l.cant=Math.round(n*1000)/1000;if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
 // El regalo de cada kit nunca puede ser más que la cantidad de kits completos del pedido
 function ajustarRegalos(){
@@ -167,15 +184,15 @@ function pintarPedido(){
      <div class="grid" id="grid">${gridProductos()}</div>`;
   $("der").innerHTML=panelCarrito();
 }
-function cats(){const s=new Set();(S.productos||[]).forEach(p=>{const c=(p.cat||"").split("/").pop().trim();if(c)s.add(c)});return ["Todos",...[...s].sort()]}
+function cats(){const s=new Set((S.productos||[]).map(grupo));return ["Todos",...[...GRUPOS.map(g=>g[0]),"Seguridad","Tubería","Otros"].filter(g=>s.has(g))]}
 function gridProductos(){
   if(!S.productos)return `<div class="vacio">Cargando productos…</div>`;
   const f=sinT(S.buscarP).trim();
-  const ps=S.productos.filter(p=>(S.cat==="Todos"||(p.cat||"").split("/").pop().trim()===S.cat)&&(!f||sinT(p.nombre+" "+p.cod).includes(f)));
+  const ps=S.productos.filter(p=>(S.cat==="Todos"||grupo(p)===S.cat)&&(!f||sinT(p.nombre+" "+p.cod).includes(f)));
   if(!ps.length)return `<div class="vacio">No hay productos con esa búsqueda.</div>`;
-  return ps.slice(0,60).map(p=>{const en=S.carrito.find(l=>l.id===p.id&&!l.bonif);
-    return `<div class="prod"><div class="foto">${foto(p.nombre)}</div><b>${esc(p.nombre)}</b><small>Cód. ${esc(p.cod||"—")}</small>
-    <button class="add ${en?"ya":""}" onclick="agregar(${p.id},1)">${en?"✓ Lleva "+en.cant+" · +1":"+ Agregar"}</button></div>`}).join("")+(ps.length>60?`<div class="vacio">Hay ${ps.length} productos: escriba para buscar.</div>`:"");
+  return ps.map(p=>{const en=S.carrito.find(l=>l.id===p.id&&!l.bonif);
+    return `<div class="prod"><div class="foto">${foto(p.nombre,p.id)}</div><b>${esc(p.nombre)}</b><small>Cód. ${esc(p.cod||"—")}</small>
+    <button class="add ${en?"ya":""}" onclick="agregar(${p.id},1)">${en?"✓ Lleva "+en.cant+" · +1":"+ Agregar"}</button></div>`}).join("");
 }
 function panelAvisos(){
   const s=S.sel,h=[];if(!s)return "";
@@ -193,7 +210,7 @@ function panelCarrito(){
   const t=totales(),c=S.sel?.cliente;
   const ls=S.carrito.map((l,i)=>{const p=S.precios[l.id];
     return `<div class="lin"><div class="n"><b>${esc(l.nombre)}</b><small>${p&&p.precio!=null?(l.bonif?"₡ 0 ":col(p.precio*l.cant)+" "):"Calculando precio… "}${l.bonif?'<span class="bon">Bonificación</span>':""}</small></div>
-    <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onchange="fijar(${i},this.value)" ${l.bonif?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button></div></div>`}).join("");
+    <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onchange="fijar(${i},this.value)" ${l.bonif?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button><button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
   return `<span class="lbl">Pedido para</span><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:19px">${esc(c?.nombre||"")}</b></div>
    <div class="lineas">${ls||`<div class="vacio">Agregue productos del catálogo.</div>`}</div>
    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl">Notas para alistado</span><textarea rows="2" placeholder="Ej.: entregar en la bodega de atrás" oninput="S.nota=this.value">${esc(S.nota)}</textarea></label>
@@ -227,8 +244,28 @@ function vistaMis(){
   const cls={"Cotización enviada":"p-cot","Confirmado":"p-conf","Alistando":"p-ven","Alistado":"p-alis","Facturado":"p-ok","Esperando producto":"p-mal","Cancelado":"p-can"};
   h+=`<div style="display:flex;align-items:center;gap:10px;margin:16px 0 10px"><h1 style="margin:0;font-size:24px;flex:1">Mis pedidos (45 días)</h1><div class="chips">${est.map(e=>`<button class="${e===S.filtroPed?"on":""}" onclick="S.filtroPed='${e}';render()">${e}</button>`).join("")}</div></div>
    <div class="tabla"><div class="tr th"><span>Pedido</span><span>Cliente</span><span>Fecha</span><span class="num">Total</span><span>Estado</span></div>
-   ${S.pedidos==null?`<div class="vacio">Cargando…</div>`:pp.length?pp.map(p=>`<div class="tr"><b>${esc(p.num)}</b><span>${esc(p.cliente)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span><b class="num">${col(p.total)}</b><span><span class="pill ${cls[p.estado]||""}">${esc(p.estado)}</span></span></div>`).join(""):`<div class="vacio">No hay pedidos.</div>`}</div>`;
+   ${S.pedidos==null?`<div class="vacio">Cargando…</div>`:pp.length?pp.map(p=>`<div class="tr" role="button" tabindex="0" style="cursor:pointer" onclick="verPedido('${esc(p.num)}')"><b>${esc(p.num)}</b><span>${esc(p.cliente)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span><b class="num">${col(p.total)}</b><span><span class="pill ${cls[p.estado]||""}">${esc(p.estado)}</span></span></div>`).join(""):`<div class="vacio">No hay pedidos.</div>`}</div>`;
   return h;
+}
+
+// ---------- detalle de un pedido y su factura ----------
+function verPedido(num){hacer(async()=>{S.det=await api("pedido",{num});S.vista="detalle";render();window.scrollTo(0,0)})}
+function telWa(t){const d=String(t||"").replace(/\D/g,"");return d?(d.length===8?"506"+d:d):""}
+function vistaDetalle(){
+  const d=S.det,p=d.pedido,wa=telWa(p.tel);
+  const est={draft:"Cotización",sent:"Cotización enviada",sale:"Pedido confirmado",done:"Pedido cerrado",cancel:"Cancelado"}[p.estado]||p.estado;
+  const facs=d.facturas.map(f=>{const txt=`Buenas, le compartimos su ${f.nota?"nota de crédito":"factura"} N.º ${f.num} de Químicas ARJI por ${col(f.total)}. Cualquier consulta, con gusto le ayudamos.\n${f.link}`;
+    return `<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:220px"><span class="lbl">${f.nota?"Nota de crédito":"Factura"}</span><div style="font-weight:800">${esc(f.num)}</div>
+      <small style="color:var(--gris)">${fecha(f.fecha)} · ${col(f.total)} · ${f.pagada?'<b style="color:var(--verde)">Pagada</b>':"Saldo "+col(f.saldo)}</small></div>
+      <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(f.link)}" target="_blank" rel="noopener">Ver factura (PDF)</a>
+      ${p.correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(p.correo)}?subject=${encodeURIComponent((f.nota?"Nota de crédito ":"Factura ")+f.num+" Químicas ARJI")}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:""}
+      ${wa?`<a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/${wa}?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`:`<button class="btn b-rojo" disabled title="El cliente no tiene teléfono en Odoo">Sin teléfono</button>`}</div>`}).join("");
+  return `<a href="#" onclick="S.vista='mis';render();return false" style="font-weight:700;text-decoration:none;color:var(--rojo)">‹ Volver a mis pedidos</a>
+   <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px"><h1 style="margin:0;font-size:24px">${esc(p.num)} · ${esc(p.cliente)}</h1><span class="pill p-conf">${esc(est)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span></div>
+   ${facs?`<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">${facs}</div>`:`<div class="card" style="padding:12px 16px;margin-bottom:14px;color:var(--gris)">Todavía no tiene factura. Cuando la oficina facture este pedido, aquí aparece para verla y enviarla al cliente.</div>`}
+   <div class="tabla"><div class="tr th" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span>Producto</span><span class="num">Pedido</span><span class="num">Entregado</span><span class="num">Precio</span><span class="num">Total con IVA</span></div>
+   ${d.lineas.map(l=>`<div class="tr" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span><b>${esc(l.nombre)}</b> ${l.bonif?'<span class="bon">Bonificación</span>':""}</span><span class="num">${l.cant}</span><span class="num" style="color:${l.entregado<l.cant&&p.estado==="sale"?"var(--naranja)":"inherit"}">${l.entregado}</span><span class="num">${l.bonif?"₡ 0":col(l.precio)}</span><b class="num">${col(l.total)}</b></div>`).join("")}
+   <div class="tr" style="grid-template-columns:minmax(0,1fr) 150px"><span class="num" style="color:var(--gris)">Subtotal ${col(p.sub)} · IVA ${col(p.iva)}</span><b class="num" style="font-size:20px">${col(p.total)}</b></div></div>`;
 }
 
 // ---------- 4. estado de cuenta ----------
@@ -255,7 +292,7 @@ function render(){
   $("top").innerHTML=barra();
   if(!S.pin||!S.agente){$("main").innerHTML=S.pin?`<div class="vacio">No se pudo entrar todavía.<br><br><button class="btn b-rojo" onclick="iniciar()">Intentar de nuevo</button> <button class="btn b-gris" onclick="S.pin='';try{localStorage.removeItem('ventas_pin')}catch(e){};render()">Cambiar PIN</button></div>`:vistaPin();return}
   if(S.vista==="pedido"){$("main").innerHTML=vistaPedido();pintarPedido();return}
-  $("main").innerHTML=S.vista==="mis"?vistaMis():S.vista==="estado"&&S.estado?vistaEstado():vistaClientes();
+  $("main").innerHTML=S.vista==="detalle"&&S.det?vistaDetalle():S.vista==="mis"?vistaMis():S.vista==="estado"&&S.estado?vistaEstado():vistaClientes();
 }
 render();
 if(S.pin)iniciar();

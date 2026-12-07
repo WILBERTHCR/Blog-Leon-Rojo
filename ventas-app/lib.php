@@ -69,19 +69,37 @@ function abiertas(int $pid): array {
     return ['totales' => $t, 'facturas' => $fs];
 }
 
-// Enlace firmado del estado de cuenta (para enviarlo al cliente). Vale 30 días.
-function tokenEstado(int $pid): string {
+// Enlaces firmados para el cliente (estado de cuenta, factura). Nadie puede inventar uno sin el secreto de config.php.
+function firmar(string $tipo, int $id, int $dias = 30): string {
     global $C;
-    $exp = time() + 30 * 86400;
-    $p = $pid . '.' . $exp;
-    return $p . '.' . substr(hash_hmac('sha256', $p, (string)$C['secreto']), 0, 32);
+    $p = $id . '.' . (time() + $dias * 86400);
+    return $p . '.' . substr(hash_hmac('sha256', $tipo . '|' . $p, (string)$C['secreto']), 0, 32);
 }
-function leerToken(string $t): int {
+function leer(string $tipo, string $t): int {
     global $C;
     $x = explode('.', $t);
     if (count($x) !== 3) return 0;
-    [$pid, $exp, $sig] = $x;
-    if (!ctype_digit($pid) || !ctype_digit($exp) || (int)$exp < time()) return 0;
-    $ok = substr(hash_hmac('sha256', $pid . '.' . $exp, (string)$C['secreto']), 0, 32);
-    return hash_equals($ok, $sig) ? (int)$pid : 0;
+    [$id, $exp, $sig] = $x;
+    if (!ctype_digit($id) || !ctype_digit($exp) || (int)$exp < time()) return 0;
+    $ok = substr(hash_hmac('sha256', $tipo . '|' . $id . '.' . $exp, (string)$C['secreto']), 0, 32);
+    return hash_equals($ok, $sig) ? (int)$id : 0;
+}
+function tokenEstado(int $pid): string { return firmar('ec', $pid, 30); }
+function leerToken(string $t): int { return leer('ec', $t); }
+
+// Descarga un PDF de Odoo (por ejemplo la Factura LEON ROJO) entrando como el usuario de la app
+function odooPdf(string $reporte, int $id): string {
+    global $C;
+    $base = rtrim($C['odoo_url'], '/');
+    $ch = curl_init($base . '/web/session/authenticate');
+    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_TIMEOUT => 60,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+        CURLOPT_POSTFIELDS => json_encode(['jsonrpc' => '2.0', 'method' => 'call', 'params' => ['db' => $C['db'], 'login' => $C['user'], 'password' => $C['password']]])]);
+    $r = (string)curl_exec($ch);
+    if (!preg_match('/^Set-Cookie:\s*session_id=([^;\s]+)/mi', $r, $m)) return '';
+    $ch = curl_init($base . '/report/pdf/' . $reporte . '/' . $id);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120, CURLOPT_HTTPHEADER => ['Cookie: session_id=' . $m[1]]]);
+    $pdf = (string)curl_exec($ch);
+    $tipo = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+    return (str_starts_with($pdf, '%PDF') || str_contains($tipo, 'pdf')) ? $pdf : '';
 }

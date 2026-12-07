@@ -172,10 +172,12 @@ case 'cliente':
        'kits' => $kits, 'cupon' => $cup, 'ultimo' => $ultimo, 'ultimoNum' => $h['pedidos'][0]['name'] ?? null]);
 
 case 'productos':
-    $f = __DIR__ . '/.cache/productos.json';
+    $f = __DIR__ . '/.cache/productos2.json';
     if (!is_file($f) || filemtime($f) < time() - 3600) {
         $ps = ex('product.product', 'search_read', [[['sale_ok', '=', true], ['active', '=', true], ['type', 'in', ['product', 'consu']]]],
-            ['fields' => ['display_name', 'default_code', 'categ_id'], 'order' => 'name asc']);
+            ['fields' => ['display_name', 'default_code', 'categ_id', 'list_price'], 'order' => 'name asc']);
+        // Fuera lo que no es un producto para vender: precio de ₡0 o ₡1 (servicios, notas, productos creados por error como "604")
+        $ps = array_values(array_filter($ps, fn($p) => (float)$p['list_price'] > 1));
         $lista = array_map(fn($p) => ['id' => $p['id'], 'nombre' => preg_replace('/^\[[^\]]*\]\s*/', '', $p['display_name']),
                                       'cod' => $p['default_code'] ?: '', 'cat' => m2o($p['categ_id'])], $ps);
         @mkdir(__DIR__ . '/.cache', 0700);
@@ -246,6 +248,33 @@ case 'pedidos':
         $res[] = ['num' => $s['name'], 'cliente' => m2o($s['partner_id']), 'fecha' => $s['date_order'], 'total' => (float)$s['amount_total'], 'estado' => $e];
     }
     out(['ok' => true, 'pedidos' => $res]);
+
+case 'pedido':
+    $num = trim((string)($in['num'] ?? ''));
+    $so = ex('sale.order', 'search_read', [[['name', '=', $num], ['user_id', '=', $AUID]]],
+        ['fields' => ['name', 'partner_id', 'date_order', 'amount_untaxed', 'amount_tax', 'amount_total', 'state', 'invoice_ids'], 'limit' => 1]);
+    if (!$so) fail('Ese pedido no es suyo o no existe.', 404);
+    $so = $so[0];
+    $ls = ex('sale.order.line', 'search_read', [[['order_id', '=', (int)$so['id']], ['display_type', '=', false]]],
+        ['fields' => ['product_id', 'product_uom_qty', 'qty_delivered', 'qty_invoiced', 'price_unit', 'discount', 'price_total'], 'order' => 'sequence asc, id asc']);
+    $fs = [];
+    if ($so['invoice_ids']) {
+        $mv = ex('account.move', 'read', [$so['invoice_ids']], ['fields' => ['name', 'move_type', 'state', 'invoice_date', 'amount_total', 'amount_residual', 'payment_state']]);
+        $host = 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com');
+        foreach ($mv as $m) {
+            if ($m['state'] !== 'posted' || !in_array($m['move_type'], ['out_invoice', 'out_refund'], true)) continue;
+            $fs[] = ['num' => $m['name'], 'nota' => $m['move_type'] === 'out_refund', 'fecha' => $m['invoice_date'], 'total' => (float)$m['amount_total'],
+                     'saldo' => (float)$m['amount_residual'], 'pagada' => in_array($m['payment_state'], ['paid', 'in_payment'], true),
+                     'link' => $host . '/fac.php?t=' . firmar('fac', (int)$m['id'], 60)];
+        }
+    }
+    $pc = ex('res.partner', 'read', [[m2oid($so['partner_id'])]], ['fields' => ['mobile', 'phone', 'email']])[0] ?? [];
+    out(['ok' => true, 'pedido' => ['num' => $so['name'], 'cliente' => m2o($so['partner_id']), 'fecha' => $so['date_order'], 'estado' => $so['state'],
+        'sub' => (float)$so['amount_untaxed'], 'iva' => (float)$so['amount_tax'], 'total' => (float)$so['amount_total'],
+        'tel' => ($pc['mobile'] ?? '') ?: ($pc['phone'] ?? '') ?: '', 'correo' => ($pc['email'] ?? '') ?: ''],
+        'lineas' => array_map(fn($l) => ['nombre' => preg_replace('/^\[[^\]]*\]\s*/', '', m2o($l['product_id'])), 'cant' => (float)$l['product_uom_qty'],
+            'entregado' => (float)$l['qty_delivered'], 'precio' => (float)$l['price_unit'], 'bonif' => $l['discount'] >= 99.9, 'total' => (float)$l['price_total']], $ls),
+        'facturas' => $fs]);
 
 case 'estado':
     $c = cliente((int)($in['id'] ?? 0));
