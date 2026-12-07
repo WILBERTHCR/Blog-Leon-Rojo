@@ -5,9 +5,10 @@ return [
     // Metas mensuales de venta facturada SIN IVA (restando notas de crédito), por usuario de Odoo (nombre exacto).
     // Bono (7 dic 2026): ₡60.000 al llegar al 100 % de la meta o pasarla, Y que el vencido de más de 30 días de su cartera no suba frente al inicio del mes.
     'metas' => [
-        'Randall Morales' => 26200000,
-        'Jose Elizondo'   => 14500000,
-        'Allan Gutierrez' => 9500000,
+        // Promedio facturado set–nov 2026 + 8 % (decidido 7 dic 2026)
+        'Randall Morales' => 30300000,
+        'Jose Elizondo'   => 16000000,
+        'Allan Gutierrez' => 10300000,
     ],
     'bono_pct'   => 1.00,
     'bono_monto' => 60000,
