@@ -14,7 +14,7 @@ if (!$so || $so[0]['state'] === 'cancel') { http_response_code(404); exit('<!doc
 $so = $so[0];
 // Primero: el PDF de Odoo con el diseño LEON ROJO (el mismo que sale al imprimir la cotización en Odoo).
 $wd = ex('sale.order', 'read', [[$id]], ['fields' => ['write_date']])[0]['write_date'] ?? '';
-$dir = __DIR__ . '/.cache/cot'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
+$dir = __DIR__ . '/.cache/cot2'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
 $f = $dir . '/' . $id . '-' . md5((string)$wd) . '.pdf';
 if (!is_file($f)) { $pdf = odooPdf('sale.report_saleorder', $id); if ($pdf !== '') @file_put_contents($f, $pdf); }
 if (is_file($f)) {
