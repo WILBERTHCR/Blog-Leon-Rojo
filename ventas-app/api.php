@@ -7,6 +7,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 require __DIR__ . '/lib.php';
+@set_time_limit(120);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('Método no permitido', 405);
 

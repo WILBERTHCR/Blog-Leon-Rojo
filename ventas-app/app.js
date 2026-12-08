@@ -58,6 +58,7 @@ async function iniciar(){
     const [c,m]=await Promise.all([api("clientes"),api("meta")]);S.clientes=c.clientes;S.meta=m;
     render();
   });
+  if(S.agente&&!S.sup&&S.vista!=="pedido")revisarBorrador();
 }
 
 // ---------- barra de arriba ----------
@@ -75,7 +76,7 @@ function barra(){
 }
 function salir(){modal(`<h2>¿Salir?</h2><p>Para volver a entrar va a necesitar su PIN.</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Cancelar</button><button class="btn b-rojo" onclick="cerrarModal();S.pin='';S.agente='';try{localStorage.removeItem('ventas_pin')}catch(e){};render()">Salir</button></div>`)}
 function ir(v){
-  if(v==="clientes"&&S.vista==="pedido"&&S.carrito.length){modal(`<h2>Tiene un pedido sin enviar</h2><p>Si sale, el pedido de <b>${esc(S.sel?.cliente?.nombre||"")}</b> se borra.</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Seguir con el pedido</button><button class="btn b-rojo" onclick="cerrarModal();S.carrito=[];S.nota='';S.motivo='';ir('clientes')">Borrar y salir</button></div>`);return}
+  if(v==="clientes"&&S.vista==="pedido"&&S.carrito.length){modal(`<h2>Tiene un pedido sin enviar</h2><p>Si sale, el pedido de <b>${esc(S.sel?.cliente?.nombre||"")}</b> se borra.</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Seguir con el pedido</button><button class="btn b-rojo" onclick="cerrarModal();S.carrito=[];S.nota='';S.motivo='';borrarBorrador();ir('clientes')">Borrar y salir</button></div>`);return}
   if(v==="mis"&&S.vista==="pedido"&&S.carrito.length){toast("Envíe o borre el pedido antes de salir.");return}
   S.vista=v;render();window.scrollTo(0,0);
   if(v==="mis")hacer(async()=>{const [p,m]=await Promise.all([api("pedidos"),api("meta")]);S.pedidos=p.pedidos;S.meta=m;render()});
@@ -146,7 +147,8 @@ function prodNombre(id){const p=(S.productos||[]).find(x=>x.id===id);if(p)return
   for(const k of S.sel?.kits||[]){for(const i of k.items)if(i.id===id)return i.nombre.replace(/^\[[^\]]*\]\s*/,"");if(k.regalo.id===id)return k.regalo.nombre.replace(/^\[[^\]]*\]\s*/,"")}
   for(const s of S.sel?.siempre||[])if(s.id===id)return s.nombre.replace(/^\[[^\]]*\]\s*/,"");return "Producto "+id}
 async function traerPrecios(ids){const f=[...new Set(ids)].filter(i=>!S.precios[i]);if(!f.length)return;
-  const j=await api("precios",{cliente:S.sel.cliente.id,ids:f});Object.assign(S.precios,j.precios);
+  // De 8 en 8, para que un pedido grande no haga esperar al servidor más de la cuenta
+  for(let i=0;i<f.length;i+=8){const j=await api("precios",{cliente:S.sel.cliente.id,ids:f.slice(i,i+8)});Object.assign(S.precios,j.precios)}
   f.forEach(i=>{if(!S.precios[i])S.precios[i]={precio:null,iva:0}})}
 function agregar(id,cant,bonif,kit,sinRender){
   const l=S.carrito.find(x=>x.id===id&&!!x.bonif===!!bonif);
@@ -200,13 +202,33 @@ function vistaPedido(){
 }
 function pintarPedido(){
   if(S.vista!=="pedido")return;
+  guardarBorrador();
   if(!$("izq")){render();return}
+  const y=window.scrollY;
   $("izq").innerHTML=panelAvisos()+`<label class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
      <input id="bp" placeholder="Buscar producto o código" value="${esc(S.buscarP)}" oninput="S.buscarP=this.value;$('grid').innerHTML=gridProductos()"></label>
      <div class="chips">${cats().map(c=>`<button class="${c===S.cat?"on":""}" onclick="S.cat=this.dataset.c;pintarPedido()" data-c="${esc(c)}">${esc(c)}</button>`).join("")}</div>
      <div class="grid" id="grid">${gridProductos()}</div>${panelKits()}`;
-  $("der").innerHTML=panelCarrito();
+  // Si el agente está escribiendo una cantidad o una nota, no se le borra lo que escribe: se repinta al salir del campo
+  const a=document.activeElement;
+  if(a&&$("der").contains(a)&&/^(INPUT|TEXTAREA)$/.test(a.tagName))S.derPend=true;else{S.derPend=false;$("der").innerHTML=panelCarrito()}
+  if(Math.abs(window.scrollY-y)>2)window.scrollTo(0,y);
 }
+document.addEventListener("focusout",()=>setTimeout(()=>{if(S.derPend&&S.vista==="pedido"&&!$("der")?.contains(document.activeElement)){S.derPend=false;$("der").innerHTML=panelCarrito()}},0));
+
+// ---------- borrador: el pedido se guarda en la tablet por si la página se recarga o se cae la señal ----------
+function guardarBorrador(){try{
+  if(S.vista==="pedido"&&S.carrito.length&&S.sel)localStorage.setItem("ventas_borrador",JSON.stringify({ag:S.agente,t:Date.now(),sel:S.sel,carrito:S.carrito,nota:S.nota,motivo:S.motivo,clave:S.clave}));
+  else if(!S.carrito.length)localStorage.removeItem("ventas_borrador")}catch(e){}}
+function borrarBorrador(){try{localStorage.removeItem("ventas_borrador")}catch(e){}}
+function revisarBorrador(){let b=null;try{b=JSON.parse(localStorage.getItem("ventas_borrador")||"null")}catch(e){}
+  if(!b||!b.carrito?.length||b.ag!==S.agente||Date.now()-b.t>2*86400000)return;
+  modal(`<h2>Tiene un pedido sin enviar</h2><p><b>${esc(b.sel.cliente.nombre)}</b> · ${b.carrito.length} líneas</p><p style="font-size:14px;color:var(--gris)">Quedó guardado en esta tablet.</p>
+  <div class="acc"><button class="btn b-gris" onclick="cerrarModal();borrarBorrador()">Borrarlo</button><button class="btn b-rojo" onclick="cerrarModal();seguirBorrador()">Seguir con el pedido</button></div>`)}
+function seguirBorrador(){let b=null;try{b=JSON.parse(localStorage.getItem("ventas_borrador")||"null")}catch(e){};if(!b)return;
+  S.sel=b.sel;S.carrito=b.carrito;S.nota=b.nota||"";S.motivo=b.motivo||"";S.clave=b.clave||Date.now().toString(36);S.precios={};S.vista="pedido";render();window.scrollTo(0,0);
+  hacer(async()=>{if(!S.productos){const j=await api("productos");S.productos=j.productos}
+    await traerPrecios(S.carrito.map(l=>l.id));render()})}
 function cats(){const s=new Set((S.productos||[]).map(grupo));return ["Todos",...[...GRUPOS.map(g=>g[0]),"Seguridad","Tubería","Otros"].filter(g=>s.has(g))]}
 function gridProductos(){
   if(!S.productos)return `<div class="vacio">Cargando productos…</div>`;
@@ -256,7 +278,7 @@ function confirmar(){const t=totales();
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Revisar otra vez</button><button class="btn b-rojo" onclick="enviar()">Sí, enviar</button></div>`)}
 function enviar(){cerrarModal();hacer(async()=>{
   const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,nota:S.nota,motivo:hayAjustes()?S.motivo:"",lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif,precio:l.bonif?null:(l.precio??null),desc:l.bonif?0:(l.desc||0)}))});
-  S.carrito=[];S.nota="";S.motivo="";S.vista="clientes";render();
+  S.carrito=[];S.nota="";S.motivo="";S.vista="clientes";borrarBorrador();render();
   modal(`<h2>Cotización enviada</h2><p>Quedó en Odoo como <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
    <p style="font-size:15px">¿Se la manda también al cliente?</p>
    <div class="acc" style="justify-content:flex-start"><a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>${botonPdf(j.cotLink,"Cotizacion "+j.pedido+" - "+j.cliente,"Cotización "+j.pedido+" de Químicas ARJI")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
