@@ -281,7 +281,7 @@ function enviar(){cerrarModal();hacer(async()=>{
   S.carrito=[];S.nota="";S.motivo="";S.vista="clientes";borrarBorrador();render();
   modal(`<h2>Cotización enviada</h2><p>Quedó en Odoo como <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
    <p style="font-size:15px">Mándele el PDF a facturación para que la confirme y, si quiere, también al cliente.</p>
-   <div class="acc" style="justify-content:flex-start"><a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>${botonFact(j.cotLink,j.pedido,j.cliente,j.total)}${botonPdf(j.cotLink,"Cotizacion "+j.pedido+" - "+j.cliente,"Cotización "+j.pedido+" de Químicas ARJI","Enviar PDF al cliente")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
+   <div class="acc" style="justify-content:flex-start"><a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>${botonFact(j.cotLink,j.pedido,j.cliente,j.total)}${botonCli(j.cotLink,"cotización "+j.pedido,j.total)}${botonArchivo(j.cotLink,"Cotizacion "+j.pedido+" - "+j.cliente,"Cotización "+j.pedido+" de Químicas ARJI")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
 })}
 
 // ---------- 3. mis pedidos y meta ----------
@@ -324,7 +324,11 @@ function abrirWa(txt){let fue=false;const v=()=>{if(document.hidden)fue=true};do
   setTimeout(()=>{document.removeEventListener("visibilitychange",v);if(!fue&&!document.hidden)window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank","noopener")},1500)}
 function botonPdf(link,archivo,texto,etiqueta,clase){return `<button class="btn ${clase||"b-rojo"}" onclick="compartirPdf('${esc(link)}','${esc(nombreArchivo(archivo))}','${esc(texto.replace(/'/g,""))}')">${etiqueta||"Enviar PDF"}</button>`}
 // Botón para mandarle el PDF a la encargada de facturación (la oficina confirma con eso)
-function botonFact(link,num,cliente,total){return botonPdf(link,"Cotizacion "+num+" - "+cliente,`Favor confirmar ${num} - ${cliente} por ${col(total)}. ${S.agente}`,"📤 Mandar a facturación","b-negro")}
+// Igual que el estado de cuenta: abre WhatsApp con el mensaje y el enlace al PDF (más fácil para los agentes, 8 dic 2026)
+function botonWa(texto,etiqueta,clase){return `<button class="btn ${clase||"b-rojo"}" onclick="abrirWa(this.dataset.t)" data-t="${esc(texto)}">${etiqueta}</button>`}
+function botonFact(link,num,cliente,total){return botonWa(`Favor confirmar ${num} - ${cliente} por ${col(total)}. ${S.agente}\nPDF: ${link}`,"📤 Mandar a facturación","b-negro")}
+function botonCli(link,doc,total){return botonWa(`Buenas, le compartimos su ${doc} de Químicas ARJI por ${col(total)}. Puede verla en PDF aquí:\n${link}\nCualquier consulta, con gusto le ayudamos.`,"Enviar al cliente por WhatsApp")}
+function botonArchivo(link,archivo,texto){return botonPdf(link,archivo,texto,"Compartir archivo PDF","b-blanco")}
 function botonesEnviar(link,tel,correo,texto,asunto,verTxt){const txt=texto+"\n"+link;
   return `<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(link)}" target="_blank" rel="noopener">${verTxt}</a>
   ${correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(correo)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:""}
@@ -337,13 +341,13 @@ function vistaDetalle(){
     return `<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:220px"><span class="lbl">${f.nota?"Nota de crédito":"Factura"}</span><div style="font-weight:800">${esc(f.num)}</div>
       <small style="color:var(--gris)">${fecha(f.fecha)} · ${col(f.total)} · ${f.pagada?'<b style="color:var(--verde)">Pagada</b>':"Saldo "+col(f.saldo)}</small></div>
       <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(f.link)}" target="_blank" rel="noopener">Ver factura (PDF)</a>
-      ${botonPdf(f.link,(f.nota?"Nota de credito ":"Factura ")+f.num+" - "+p.cliente,(f.nota?"Nota de crédito ":"Factura ")+f.num+" de Químicas ARJI")}</div>`}).join("");
+      ${botonCli(f.link,(f.nota?"nota de crédito ":"factura ")+f.num,f.total)}${botonArchivo(f.link,(f.nota?"Nota de credito ":"Factura ")+f.num+" - "+p.cliente,(f.nota?"Nota de crédito ":"Factura ")+f.num+" de Químicas ARJI")}</div>`}).join("");
   return `<a href="#" onclick="S.vista='mis';render();return false" style="font-weight:700;text-decoration:none;color:var(--rojo)">‹ Volver a mis pedidos</a>
    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px"><h1 style="margin:0;font-size:24px">${esc(p.num)} · ${esc(p.cliente)}</h1><span class="pill p-conf">${esc(est)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span></div>
    ${p.cotLink&&!d.facturas.length?`<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><div style="flex:1;min-width:220px"><span class="lbl">${p.estado==="draft"||p.estado==="sent"?"Cotización":"Pedido"}</span><div style="font-weight:800">${esc(p.num)} · ${col(p.total)}</div><small style="color:var(--gris)">El cliente la ve con el diseño LEON ROJO y la puede guardar como PDF</small></div>
      <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(p.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>
      ${p.estado==="draft"||p.estado==="sent"?botonFact(p.cotLink,p.num,p.cliente,p.total):""}
-     ${botonPdf(p.cotLink,(p.estado==="draft"||p.estado==="sent"?"Cotizacion ":"Pedido ")+p.num+" - "+p.cliente,(p.estado==="draft"||p.estado==="sent"?"Cotización ":"Pedido ")+p.num+" de Químicas ARJI")}</div>`:""}
+     ${botonCli(p.cotLink,(p.estado==="draft"||p.estado==="sent"?"cotización ":"pedido ")+p.num,p.total)}${botonArchivo(p.cotLink,(p.estado==="draft"||p.estado==="sent"?"Cotizacion ":"Pedido ")+p.num+" - "+p.cliente,(p.estado==="draft"||p.estado==="sent"?"Cotización ":"Pedido ")+p.num+" de Químicas ARJI")}</div>`:""}
    ${facs?`<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">${facs}</div>`:`<div class="card" style="padding:12px 16px;margin-bottom:14px;color:var(--gris)">Todavía no tiene factura. Cuando la oficina facture este pedido, aquí aparece para verla y enviarla al cliente.</div>`}
    <div class="tabla"><div class="tr th" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span>Producto</span><span class="num">Pedido</span><span class="num">Entregado</span><span class="num">Precio</span><span class="num">Total con IVA</span></div>
    ${d.lineas.map(l=>`<div class="tr" style="grid-template-columns:minmax(0,1fr) 110px 110px 140px 150px"><span><b>${esc(l.nombre)}</b> ${l.bonif?'<span class="bon">Bonificación</span>':""}</span><span class="num">${l.cant}</span><span class="num" style="color:${l.entregado<l.cant&&p.estado==="sale"?"var(--naranja)":"inherit"}">${l.entregado}</span><span class="num">${l.bonif?"₡ 0":col(l.precio)}</span><b class="num">${col(l.total)}</b></div>`).join("")}
