@@ -318,13 +318,17 @@ async function compartirPdf(url,archivo,texto){
     else{const a=document.createElement("a");a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove();toast("PDF descargado: "+f.name+". Adjúntelo en WhatsApp o correo.",5000)}
   });
 }
+// Abre WhatsApp directo (sin el menú «Abrir con»); si no abrió en 1,5 s, usa wa.me
+function abrirWa(txt){let fue=false;const v=()=>{if(document.hidden)fue=true};document.addEventListener("visibilitychange",v);
+  location.href="whatsapp://send?text="+encodeURIComponent(txt);
+  setTimeout(()=>{document.removeEventListener("visibilitychange",v);if(!fue&&!document.hidden)window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank","noopener")},1500)}
 function botonPdf(link,archivo,texto,etiqueta,clase){return `<button class="btn ${clase||"b-rojo"}" onclick="compartirPdf('${esc(link)}','${esc(nombreArchivo(archivo))}','${esc(texto.replace(/'/g,""))}')">${etiqueta||"Enviar PDF"}</button>`}
 // Botón para mandarle el PDF a la encargada de facturación (la oficina confirma con eso)
 function botonFact(link,num,cliente,total){return botonPdf(link,"Cotizacion "+num+" - "+cliente,`Favor confirmar ${num} - ${cliente} por ${col(total)}. ${S.agente}`,"📤 Mandar a facturación","b-negro")}
 function botonesEnviar(link,tel,correo,texto,asunto,verTxt){const txt=texto+"\n"+link;
   return `<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(link)}" target="_blank" rel="noopener">${verTxt}</a>
   ${correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(correo)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:""}
-  <a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a>`}
+  <button class="btn b-rojo" onclick="abrirWa(this.dataset.t)" data-t="${esc(txt)}">Enviar por WhatsApp</button>`}
 function telWa(t){const d=String(t||"").replace(/\D/g,"");return d?(d.length===8?"506"+d:d):""}
 function vistaDetalle(){
   const d=S.det,p=d.pedido,wa=telWa(p.tel);
@@ -357,7 +361,7 @@ function vistaEstado(){
      <h1 style="margin:2px 0 0;font-size:24px">Estado de cuenta · ${esc(c.nombre)}</h1><span style="color:var(--gris)">Plazo: ${esc(c.plazo)}</span></div>
      <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(e.link)}" target="_blank" rel="noopener">Ver o descargar PDF</a>
      ${c.correo?`<a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="mailto:${esc(c.correo)}?subject=${encodeURIComponent("Estado de cuenta Químicas ARJI")}&body=${encodeURIComponent(txt)}">Enviar por correo</a>`:`<button class="btn b-blanco" disabled title="El cliente no tiene correo en Odoo">Sin correo</button>`}
-     <a class="btn b-rojo" style="display:flex;align-items:center;text-decoration:none" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar por WhatsApp</a></div>
+     <button class="btn b-rojo" onclick="abrirWa(this.dataset.t)" data-t="${esc(txt)}">Enviar por WhatsApp</button></div>
    <div class="kpis"><div class="kpi neg"><small>Saldo total</small><b>${col(t.saldo)}</b></div><div class="kpi"><small>Vencido</small><b style="color:var(--rojo2)">${col(t.vencido)}</b></div>
    <div class="kpi"><small>Por vencer</small><b>${col(t.porVencer)}</b></div><div class="kpi"><small>Facturas abiertas</small><b>${e.facturas.length}</b></div></div>
    <div class="tabla" style="margin-top:14px"><div class="tr th" style="grid-template-columns:170px 120px 120px minmax(0,1fr) minmax(0,1fr) 160px"><span>Factura</span><span>Fecha</span><span>Vence</span><span class="num">Monto</span><span class="num">Saldo</span><span>Estado</span></div>
