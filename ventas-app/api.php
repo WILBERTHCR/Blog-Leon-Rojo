@@ -238,9 +238,9 @@ case 'crear':
         $maxReg[(int)$k['regalo'][0]] = ($maxReg[(int)$k['regalo'][0]] ?? 0) + floor($comp);
     }
     $regPedido = [];
-    foreach ($ls as $l) if (!empty($l['bonif'])) $regPedido[(int)$l['id']] = ($regPedido[(int)$l['id']] ?? 0) + (float)$l['cant'];
+    foreach ($ls as $l) if (!empty($l['bonif']) && empty($l['libre'])) $regPedido[(int)$l['id']] = ($regPedido[(int)$l['id']] ?? 0) + (float)$l['cant'];
     foreach ($regPedido as $rid => $rq) if ($rq > ($maxReg[$rid] ?? 0)) fail('Hay más regalos que kits completos en el pedido. Revise las cantidades.');
-    // Las bonificaciones solo pueden venir de un kit, con el regalo del kit y la cantidad de kits
+    // Bonificaciones: las de kit (regalo del kit, hasta la cantidad de kits) y las libres (9 dic 2026: cualquier producto, con motivo)
     $regalos = [];
     foreach ($D['kits'] as $k) $regalos[(int)$k['regalo'][0]] = true;
     // Descuento (máx. 10 % por línea) y precio libre, con motivo obligatorio (decisión del usuario, 7 dic 2026)
@@ -248,8 +248,10 @@ case 'crear':
     foreach ($ls as $l) {
         $id = (int)$l['id']; $bon = !empty($l['bonif']);
         if (!isset($p[$id])) fail('Un producto ya no está a la venta. Quítelo y vuelva a intentar.');
-        if ($bon && !isset($regalos[$id])) fail('Solo los regalos de los kits pueden ir como bonificación.');
+        $libre = $bon && !empty($l['libre']);
+        if ($bon && !$libre && !isset($regalos[$id])) fail('Solo los regalos de los kits pueden ir como bonificación de kit.');
         $lista = (float)$p[$id]['precio']; $pu = $lista; $desc = 0.0;
+        if ($libre) $ajustes[] = ['producto' => $p[$id]['nombre'], 'cant' => (float)$l['cant'], 'lista' => $lista, 'precio' => 0, 'desc' => 100, 'bonif' => true];
         if (!$bon) {
             if (isset($l['precio']) && $l['precio'] !== null && $l['precio'] !== '') {
                 $np = round((float)$l['precio'], 2);
@@ -264,7 +266,7 @@ case 'crear':
                            'price_unit' => $pu, 'discount' => $bon ? 100.0 : $desc, 'tax_id' => [[6, 0, $p[$id]['taxes']]]]];
     }
     $motivo = trim(mb_substr((string)($in['motivo'] ?? ''), 0, 500));
-    if ($ajustes && mb_strlen($motivo) < 4) fail('Escriba el motivo del descuento o del cambio de precio.');
+    if ($ajustes && mb_strlen($motivo) < 4) fail('Escriba el motivo del descuento, precio o bonificación.');
     $editar = trim((string)($in['editar'] ?? ''));
     $cambios = '';
     if ($editar !== '') {
@@ -300,8 +302,8 @@ case 'crear':
     $msg = ($editar !== '' ? '<b>✏ Cotización CORREGIDA</b> desde la app de ventas por ' . e($ANOM) . '.' . ($cambios ? '<ul>' . $cambios . '</ul>' : ' (sin cambios de cantidades)') :
         'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.') . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
     if ($ajustes) {
-        $msg .= '<br><b>⚠ Descuentos o precios cambiados por el agente:</b><ul>';
-        foreach ($ajustes as $a) $msg .= '<li>' . e($a['producto']) . ' (cant. ' . e((string)$a['cant']) . '): lista ₡' . number_format($a['lista'], 2) .
+        $msg .= '<br><b>⚠ Descuentos, precios o bonificaciones del agente:</b><ul>';
+        foreach ($ajustes as $a) if (!empty($a['bonif'])) $msg .= '<li>🎁 <b>Bonificación</b>: ' . e($a['producto']) . ' (cant. ' . e((string)$a['cant']) . ', lista ₡' . number_format($a['lista'], 2) . ' c/u)</li>'; else $msg .= '<li>' . e($a['producto']) . ' (cant. ' . e((string)$a['cant']) . '): lista ₡' . number_format($a['lista'], 2) .
             ($a['precio'] != $a['lista'] ? ' → ₡' . number_format($a['precio'], 2) : '') . ($a['desc'] > 0 ? ' · descuento ' . e((string)$a['desc']) . ' %' : '') . '</li>';
         $msg .= '</ul><b>Motivo:</b> ' . nl2br(e($motivo));
     }

@@ -150,9 +150,9 @@ async function traerPrecios(ids){const f=[...new Set(ids)].filter(i=>!S.precios[
   // De 8 en 8, para que un pedido grande no haga esperar al servidor más de la cuenta
   for(let i=0;i<f.length;i+=8){const j=await api("precios",{cliente:S.sel.cliente.id,ids:f.slice(i,i+8)});Object.assign(S.precios,j.precios)}
   f.forEach(i=>{if(!S.precios[i])S.precios[i]={precio:null,iva:0}})}
-function agregar(id,cant,bonif,kit,sinRender){
-  const l=S.carrito.find(x=>x.id===id&&!!x.bonif===!!bonif);
-  if(l)l.cant=Math.round((l.cant+cant)*1000)/1000;else S.carrito.push({id,cant,bonif:!!bonif,kit:kit||null,nombre:prodNombre(id)});
+function agregar(id,cant,bonif,kit,sinRender,libre){
+  const l=S.carrito.find(x=>x.id===id&&!!x.bonif===!!bonif&&!!x.libre===!!libre);
+  if(l)l.cant=Math.round((l.cant+cant)*1000)/1000;else S.carrito.push({id,cant,bonif:!!bonif,libre:!!libre,kit:kit||null,nombre:prodNombre(id)});
   if(sinRender)return;
   pintarPedido();pedirPrecios();
 }
@@ -169,26 +169,36 @@ function agregarKit(kid){const k=S.sel.kits.find(x=>x.id===kid);if(!k)return;
   k.items.forEach(i=>agregar(i.id,1,false,kid,true));agregar(k.regalo.id,1,true,kid,true);
   pintarPedido();pedirPrecios();toast(k.nombre+" agregado")}
 function cambiar(i,d){const l=S.carrito[i];if(!l)return;
-  if(l.bonif&&l.kit){toast("El regalo del kit cambia solo con los productos del kit.");return}
+  if(l.bonif&&l.kit&&!l.libre){toast("El regalo del kit cambia solo con los productos del kit.");return}
   l.cant=Math.max(0,Math.round((l.cant+d)*1000)/1000);if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
 function quitar(i){const l=S.carrito[i];if(!l)return;S.carrito.splice(i,1);ajustarRegalos();pintarPedido();toast((l.bonif?"Regalo quitado: ":"Quitado: ")+l.nombre)}
 function fijar(i,v){const l=S.carrito[i];if(!l)return;const n=Math.max(0,Number(String(v).replace(",","."))||0);l.cant=Math.round(n*1000)/1000;if(l.cant===0)S.carrito.splice(i,1);ajustarRegalos();pintarPedido()}
 // El regalo de cada kit nunca puede ser más que la cantidad de kits completos del pedido
 function ajustarRegalos(){
   for(const k of S.sel?.kits||[]){
-    const r=S.carrito.find(x=>x.id===k.regalo.id&&x.bonif);if(!r)continue;
+    const r=S.carrito.find(x=>x.id===k.regalo.id&&x.bonif&&!x.libre);if(!r)continue;
     const completos=Math.floor(Math.min(...k.items.map(i=>{const l=S.carrito.find(x=>x.id===i.id&&!x.bonif);return l?l.cant:0})));
     if(completos<=0)S.carrito.splice(S.carrito.indexOf(r),1);else r.cant=Math.min(r.cant,completos);
   }
 }
 // Precio unitario sin IVA de una línea, con el precio cambiado y el descuento del agente
 function precioLinea(l){const p=S.precios[l.id];if(!p||p.precio==null)return 0;const u=l.precio!=null?l.precio:p.precio;return u*(1-(l.desc||0)/100)}
-function hayAjustes(){return S.carrito.some(l=>!l.bonif&&(l.precio!=null||l.desc>0))}
+function hayAjustes(){return S.carrito.some(l=>(l.bonif&&l.libre)||(!l.bonif&&(l.precio!=null||l.desc>0)))}
 function ajustar(i){const l=S.carrito[i],p=S.precios[l?.id];if(!l||!p||p.precio==null)return;
-  modal(`<h2>Precio y descuento</h2><p><b>${esc(l.nombre)}</b><br><span style="color:var(--gris)">Precio de lista: ${col(p.precio)} sin IVA</span></p>
+  modal(`<h2>Precio, descuento o bonificación</h2><p><b>${esc(l.nombre)}</b><br><span style="color:var(--gris)">Precio de lista: ${col(p.precio)} sin IVA</span></p>
   <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Precio unitario sin IVA</span><input id="ajP" inputmode="decimal" value="${l.precio!=null?l.precio:p.precio}" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
   <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Descuento % (máximo 10)</span><input id="ajD" inputmode="decimal" value="${l.desc||0}" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
-  <div class="acc"><button class="btn b-gris" onclick="S.carrito[${i}].precio=null;S.carrito[${i}].desc=0;cerrarModal();pintarPedido()">Volver al de lista</button><button class="btn b-rojo" onclick="guardarAjuste(${i})">Guardar</button></div>`)}
+  <div class="acc"><button class="btn b-gris" onclick="S.carrito[${i}].precio=null;S.carrito[${i}].desc=0;cerrarModal();pintarPedido()">Volver al de lista</button><button class="btn b-rojo" onclick="guardarAjuste(${i})">Guardar</button></div>
+  <div style="border-top:1px solid #ddd;margin-top:14px;padding-top:10px"><span class="lbl" style="color:#1d4ed8">🎁 Bonificación (va en ₡0, con motivo)</span>
+   <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><input id="ajB" inputmode="decimal" value="1" onfocus="this.select()" style="width:90px;height:48px;font-size:20px;padding:0 10px;border:1px solid #ccc;border-radius:10px">
+   <button class="btn" style="background:#1d4ed8;color:#fff" onclick="bonificar(${i},false)">Agregar de bonificación</button>
+   <button class="btn b-blanco" style="border:1.5px solid #1d4ed8;color:#1d4ed8" onclick="bonificar(${i},true)">Toda la línea es bonificación</button></div></div>`)}
+// Bonificación libre (decisión del usuario, 9 dic 2026): cualquier producto en ₡0, con motivo obligatorio
+function bonificar(i,toda){const l=S.carrito[i];if(!l)return;
+  if(toda){l.bonif=true;l.libre=true;l.precio=null;l.desc=0;
+    const o=S.carrito.find(x=>x!==l&&x.id===l.id&&x.bonif&&x.libre);if(o){o.cant=Math.round((o.cant+l.cant)*1000)/1000;S.carrito.splice(S.carrito.indexOf(l),1)}}
+  else{const q=Number(String($("ajB").value).replace(",","."));if(!(q>0)){toast("Escriba la cantidad a bonificar.");return}agregar(l.id,q,true,null,true,true)}
+  cerrarModal();pintarPedido();toast("Bonificación agregada. Escriba el motivo abajo.",4000)}
 function guardarAjuste(i){const l=S.carrito[i],p=S.precios[l.id];
   const np=Number(String($("ajP").value).replace(",",".")),d=Number(String($("ajD").value).replace(",",".")||0);
   if(!(np>0)){toast("Escriba un precio válido.");return}
@@ -265,13 +275,13 @@ function panelCarrito(){
   const t=totales(),c=S.sel?.cliente;
   const bloqueado=!S.carrito.length||t.falta||S.carrito.some(l=>S.precios[l.id]&&S.precios[l.id].precio==null)||(hayAjustes()&&S.motivo.trim().length<4);
   const ls=S.carrito.map((l,i)=>{const p=S.precios[l.id];
-    return `<div class="lin"><div class="n"><b>${esc(l.nombre)}</b><small>${p&&p.precio!=null?(l.bonif?"₡ 0 ":col(precioLinea(l)*l.cant)+" "):"Calculando precio… "}${l.bonif?'<span class="bon">Bonificación</span>':""}${!l.bonif&&l.precio!=null?` <span class="bon" style="background:#fff3cd;color:#7a5a00">Precio ${col(l.precio)} (lista ${col(p.precio)})</span>`:""}${!l.bonif&&l.desc>0?` <span class="bon" style="background:#fff3cd;color:#7a5a00">−${l.desc} %</span>`:""}</small></div>
-    <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onfocus="this.select()" onclick="this.select()" onchange="fijar(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" ${l.bonif?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button>${!l.bonif&&p&&p.precio!=null?`<button aria-label="Precio y descuento" title="Precio y descuento" onclick="ajustar(${i})" style="font-size:14px;width:auto;padding:0 8px">₡ %</button>`:""}<button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
+    return `<div class="lin"><div class="n"><b>${esc(l.nombre)}</b><small>${p&&p.precio!=null?(l.bonif?"₡ 0 ":col(precioLinea(l)*l.cant)+" "):"Calculando precio… "}${l.bonif?`<span class="bon">${l.libre?"🎁 Bonificación":"Bonificación"}</span>`:""}${!l.bonif&&l.precio!=null?` <span class="bon" style="background:#fff3cd;color:#7a5a00">Precio ${col(l.precio)} (lista ${col(p.precio)})</span>`:""}${!l.bonif&&l.desc>0?` <span class="bon" style="background:#fff3cd;color:#7a5a00">−${l.desc} %</span>`:""}</small></div>
+    <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onfocus="this.select()" onclick="this.select()" onchange="fijar(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" ${l.bonif&&!l.libre?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button>${!l.bonif&&p&&p.precio!=null?`<button aria-label="Precio y descuento" title="Precio y descuento" onclick="ajustar(${i})" style="font-size:14px;width:auto;padding:0 8px">₡ %</button>`:""}<button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
   return `${S.editar?`<div style="background:#fff3cd;color:#7a5a00;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-weight:700">✏ Corrigiendo la cotización ${esc(S.editar.num)}</div>`:""}<span class="lbl">Pedido para</span><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:19px">${esc(c?.nombre||"")}</b></div>
    ${S.carrito.length>=4?`<div class="atajo"><b>${S.carrito.length} líneas · ${col(t.total)}</b><button id="btnAt" ${bloqueado?"disabled":""} onclick="confirmar()">${S.editar?"Guardar corrección":"Enviar a oficina"} →</button></div>`:""}
    <div class="lineas">${ls||`<div class="vacio">Agregue productos del catálogo.</div>`}</div>
    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl">Notas para alistado</span><textarea rows="2" placeholder="Ej.: entregar en la bodega de atrás" oninput="S.nota=this.value">${esc(S.nota)}</textarea></label>
-   ${hayAjustes()?`<label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl" style="color:var(--rojo2)">Motivo del descuento o precio (obligatorio)</span><textarea rows="2" placeholder="Ej.: igualamos precio de la competencia" oninput="S.motivo=this.value;const d=this.value.trim().length<4;$('btnEnv').disabled=d;if($('btnAt'))$('btnAt').disabled=d">${esc(S.motivo)}</textarea></label>`:""}
+   ${hayAjustes()?`<label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl" style="color:var(--rojo2)">Motivo del descuento, precio o bonificación (obligatorio)</span><textarea rows="2" placeholder="Ej.: igualamos precio de la competencia" oninput="S.motivo=this.value;const d=this.value.trim().length<4;$('btnEnv').disabled=d;if($('btnAt'))$('btnAt').disabled=d">${esc(S.motivo)}</textarea></label>`:""}
    <div class="pie-ped"><div class="tot" style="border-top:0;margin-top:0"><span style="font-weight:700">Total con IVA</span><b>${col(t.total)}</b></div>
    ${barraCupon(t)}
    <small style="color:var(--gris);margin:2px 0 10px">Precios de la lista ${esc(c?.lista||"")}, calculados por Odoo</small>
@@ -283,7 +293,7 @@ function confirmar(){const t=totales();
   modal(`<h2>¿Enviar la cotización?</h2><p>Cliente: <b>${esc(S.sel.cliente.nombre)}</b><br>${S.carrito.length} líneas · Total con IVA <b>${col(t.total)}</b></p><p style="font-size:14px;color:var(--gris)">Queda en Odoo como cotización a su nombre. La oficina la revisa y la confirma para que pase a alisto.</p>
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Revisar otra vez</button><button class="btn b-rojo" onclick="enviar()">Sí, enviar</button></div>`)}
 function enviar(){cerrarModal();hacer(async()=>{
-  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,editar:S.editar?.num||"",nota:S.nota,motivo:hayAjustes()?S.motivo:"",lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif,precio:l.bonif?null:(l.precio??null),desc:l.bonif?0:(l.desc||0)}))});
+  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,editar:S.editar?.num||"",nota:S.nota,motivo:hayAjustes()?S.motivo:"",lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif,libre:!!(l.bonif&&l.libre),precio:l.bonif?null:(l.precio??null),desc:l.bonif?0:(l.desc||0)}))});
   S.carrito=[];S.nota="";S.motivo="";S.editar=null;S.vista="clientes";borrarBorrador();render();
   modal(`<h2>${j.corregida?"Cotización corregida":"Cotización enviada"}</h2><p>${j.corregida?"Se actualizó":"Quedó en Odoo como"} <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
    <p style="font-size:15px">Mándele el PDF a facturación para que la confirme y, si quiere, también al cliente.</p>
@@ -316,7 +326,7 @@ function vistaMis(){
 function corregir(){const d=S.det,p=d.pedido;if(!p.editable)return;hacer(async()=>{
   const c=await api("cliente",{id:p.clienteId});S.sel=c;S.selId=p.clienteId;
   if(!S.productos){const j=await api("productos");S.productos=j.productos}
-  S.carrito=d.lineas.map(l=>({id:l.pid,cant:l.cant,bonif:!!l.bonif,kit:null,nombre:l.nombre,_pu:l.precio,desc:l.bonif?0:(l.desc||0),precio:null}));
+  S.carrito=d.lineas.map(l=>({id:l.pid,cant:l.cant,bonif:!!l.bonif,libre:!!l.bonif,kit:null,nombre:l.nombre,_pu:l.precio,desc:l.bonif?0:(l.desc||0),precio:null}));
   S.editar={num:p.num};S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);S.precios={};
   await traerPrecios(S.carrito.map(l=>l.id));
   S.carrito.forEach(l=>{const pr=S.precios[l.id];if(!l.bonif&&pr&&pr.precio!=null&&Math.abs(l._pu-pr.precio)>=0.01)l.precio=l._pu;delete l._pu});
@@ -395,7 +405,7 @@ function vistaAjustes(){const a=S.ajustes||[];
   if(!a.length)return `<div class="vacio">No hay descuentos ni precios cambiados en los últimos 90 días.</div>`;
   return `<h2 style="margin:6px 0 12px">Descuentos y precios cambiados (últimos 90 días)</h2>`+a.map(r=>`<div class="card" style="padding:12px 16px;margin-bottom:10px">
    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b style="font-size:17px">${esc(r.pedido)} · ${esc(r.cliente)}</b><span>${esc(r.agente)} · ${fecha(r.fecha)}</span></div>
-   ${r.lineas.map(x=>`<div style="font-size:15px;margin-top:4px">${esc(x.producto)} <span style="color:var(--gris)">(cant. ${x.cant})</span>: lista ${col(x.lista)}${x.precio!=x.lista?` → <b>${col(x.precio)}</b>`:""}${x.desc>0?` · <b>−${x.desc} %</b>`:""}</div>`).join("")}
+   ${r.lineas.map(x=>`<div style="font-size:15px;margin-top:4px">${esc(x.producto)} <span style="color:var(--gris)">(cant. ${x.cant})</span>: ${x.bonif?`<b style="color:#1d4ed8">🎁 Bonificación</b> · lista ${col(x.lista)} c/u`:`lista ${col(x.lista)}`}${!x.bonif&&x.precio!=x.lista?` → <b>${col(x.precio)}</b>`:""}${!x.bonif&&x.desc>0?` · <b>−${x.desc} %</b>`:""}</div>`).join("")}
    <div style="margin-top:6px;font-size:15px"><b>Motivo:</b> ${esc(r.motivo)}</div><div style="margin-top:2px;font-size:14px;color:var(--gris)">Total de la cotización ${col(r.total)} con IVA</div></div>`).join("")}
 
 // ---------- pintar ----------
