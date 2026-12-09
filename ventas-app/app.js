@@ -67,8 +67,8 @@ function barra(){
   if(S.sup)return `<img src="logo.webp" alt="LEON ROJO"><b>Descuentos y precios</b><div class="sp"></div><button class="tab" onclick="iniciar()">Actualizar</button><span class="chip">${esc(S.agente)}</span><button class="tab" onclick="salir()">Salir</button>`;
   const m=S.meta,pct=m&&m.meta?Math.round(m.facturado/m.meta*100):null;
   return `<img src="logo.webp" alt="LEON ROJO">
-  <button class="tab ${S.vista==="clientes"||S.vista==="pedido"||S.vista==="estado"?"on":""}" onclick="ir('clientes')">Nuevo pedido</button>
-  <button class="tab ${S.vista==="mis"||S.vista==="detalle"?"on":""}" onclick="ir('mis')">Mis pedidos y meta</button>
+  <button class="tab ${S.vista==="clientes"||S.vista==="pedido"||S.vista==="estado"||S.vista==="historial"||(S.vista==="detalle"&&S.volver==="historial")?"on":""}" onclick="ir('clientes')">Nuevo pedido</button>
+  <button class="tab ${S.vista==="mis"||(S.vista==="detalle"&&S.volver!=="historial")?"on":""}" onclick="ir('mis')">Mis pedidos y meta</button>
   <div class="sp"></div>
   ${pct!=null?`<span class="chip meta">Meta ${pct} %<span class="mini"><i style="width:${Math.min(100,pct/1.1)}%"></i></span></span>`:""}
   <span class="chip">${esc(S.agente)}</span>
@@ -127,6 +127,7 @@ function panelCliente(){
    <div class="fila"><span>Saldo pendiente</span><b>${col(t.saldo)}</b></div>
    <div class="fila"><span>Saldo vencido</span><b style="color:${t.vencido>0?"var(--rojo2)":"inherit"}">${col(t.vencido)}</b></div>
    <div style="flex:1;min-height:12px"></div>
+   <button class="btn b-gris" style="margin-bottom:8px" onclick="verHistorial(${c.id})">📋 Pedidos anteriores de este cliente</button>
    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button class="btn b-gris" onclick="verEstado(${c.id})">Estado de cuenta</button>
    <button class="btn b-gris" ${S.sel.ultimo.length?"":"disabled"} onclick="empezar(true)">Repetir último pedido</button></div>
    <button class="btn b-rojo" style="height:58px;font-size:18px;margin-top:8px" onclick="empezar(false)">Empezar pedido →</button>`;
@@ -301,6 +302,10 @@ function enviar(){cerrarModal();hacer(async()=>{
 })}
 
 // ---------- 3. mis pedidos y meta ----------
+function filasMis(){if(S.pedidos==null)return `<div class="vacio">Cargando…</div>`;
+  const q=sinT(S.buscaPed||"").trim();
+  const pp=S.pedidos.filter(p=>!q||sinT(p.cliente+" "+p.num).includes(q)).filter(p=>S.filtroPed==="Todos"||(S.filtroPed==="En proceso"?["Confirmado","Alistando","Alistado","Esperando producto"].includes(p.estado):p.estado===S.filtroPed));
+  return pp.length?pp.map(p=>filaPed(p,false)).join(""):`<div class="vacio">${q?"No hay pedidos de ese cliente en los últimos 45 días. Para ver todos sus pedidos, búsquelo en Clientes y toque «📋 Pedidos anteriores».":"No hay pedidos."}</div>`}
 function vistaMis(){
   const m=S.meta;let h="";
   if(m&&m.meta){const pct=m.facturado/m.meta*100,esc110=125,falta=Math.max(0,m.bono-m.facturado),dia=m.diasHabiles?falta/m.diasHabiles:falta,subio=m.v30>m.v30Inicio;
@@ -313,11 +318,13 @@ function vistaMis(){
       <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px"><b style="font-size:26px;color:${subio?"var(--rojo2)":"var(--verde)"}">${col(m.v30)}</b><span style="color:var(--gris)">al ${fecha(m.fotoFecha)}: ${col(m.v30Inicio)}</span></div>
       <p style="margin:10px 0 0;font-size:15px">${subio?`<b style="color:var(--rojo2)">Subió ${col(m.v30-m.v30Inicio)}.</b> Si termina el mes así, no hay bono aunque llegue a la meta.`:`<b style="color:var(--verde)">No ha subido.</b> Siga así para que el bono cuente.`}</p></div></div>`}
   const est=["Todos","Cotización enviada","En proceso","Facturado"];
-  const pp=(S.pedidos||[]).filter(p=>S.filtroPed==="Todos"||(S.filtroPed==="En proceso"?["Confirmado","Alistando","Alistado","Esperando producto"].includes(p.estado):p.estado===S.filtroPed));
+  
   const cls={"Cotización enviada":"p-cot","Confirmado":"p-conf","Alistando":"p-ven","Alistado":"p-alis","Facturado":"p-ok","Esperando producto":"p-mal","Cancelado":"p-can"};
   h+=`<div style="display:flex;align-items:center;gap:10px;margin:16px 0 10px"><h1 style="margin:0;font-size:24px;flex:1">Mis pedidos (45 días)</h1><div class="chips">${est.map(e=>`<button class="${e===S.filtroPed?"on":""}" onclick="S.filtroPed='${e}';render()">${e}</button>`).join("")}</div></div>
+   <label class="search" style="margin-bottom:10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+     <input id="bped" placeholder="Buscar por cliente o número de pedido" value="${esc(S.buscaPed||"")}" oninput="S.buscaPed=this.value;$('tpeds').innerHTML=filasMis()"></label>
    <div class="tabla"><div class="tr th"><span>Pedido</span><span>Cliente</span><span>Fecha</span><span class="num">Total</span><span>Estado</span></div>
-   ${S.pedidos==null?`<div class="vacio">Cargando…</div>`:pp.length?pp.map(p=>`<div class="tr" role="button" tabindex="0" style="cursor:pointer" onclick="verPedido('${esc(p.num)}')"><b>${esc(p.num)}</b><span>${esc(p.cliente)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span><b class="num">${col(p.total)}</b><span><span class="pill ${cls[p.estado]||""}">${esc(p.estado)}</span></span></div>`).join(""):`<div class="vacio">No hay pedidos.</div>`}</div>`;
+   <div id="tpeds">${filasMis()}</div></div>`;
   return h;
 }
 
@@ -332,7 +339,16 @@ function corregir(){const d=S.det,p=d.pedido;if(!p.editable)return;hacer(async()
   S.carrito.forEach(l=>{const pr=S.precios[l.id];if(!l.bonif&&pr&&pr.precio!=null&&Math.abs(l._pu-pr.precio)>=0.01)l.precio=l._pu;delete l._pu});
   if(hayAjustes())S.motivo="Mismo motivo de la cotización original";
   S.vista="pedido";render();window.scrollTo(0,0);toast("Corrija y toque «Guardar corrección»",4000)})}
-function verPedido(num){hacer(async()=>{S.det=await api("pedido",{num});S.vista="detalle";render();window.scrollTo(0,0)})}
+function verPedido(num,desde){hacer(async()=>{S.det=await api("pedido",{num});S.volver=desde||(S.vista==="historial"?"historial":"mis");S.vista="detalle";render();window.scrollTo(0,0)})}
+// Pedidos anteriores de un cliente de la cartera (último año, de cualquier vendedor) — 9 dic 2026
+function verHistorial(id){const c=S.sel?.cliente;hacer(async()=>{const j=await api("pedidos",{cliente:id});S.hist={id,nombre:c?.nombre||"",pedidos:j.pedidos};S.vista="historial";render();window.scrollTo(0,0)})}
+const CLS_PED={"Cotización enviada":"p-cot","Confirmado":"p-conf","Alistando":"p-ven","Alistado":"p-alis","Facturado":"p-ok","Esperando producto":"p-mal","Cancelado":"p-can"};
+function filaPed(p,conVend){return `<div class="tr" role="button" tabindex="0" style="cursor:pointer${conVend?";grid-template-columns:110px minmax(0,1fr) 110px 130px 160px":""}" onclick="verPedido('${esc(p.num)}')"><b>${esc(p.num)}</b><span>${conVend?esc(p.vendedor||""):esc(p.cliente)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span><b class="num">${col(p.total)}</b><span><span class="pill ${CLS_PED[p.estado]||""}">${esc(p.estado)}</span></span></div>`}
+function vistaHistorial(){const h=S.hist;
+  return `<a href="#" onclick="S.vista='clientes';render();return false" style="font-weight:700;text-decoration:none;color:var(--rojo)">‹ Volver a clientes</a>
+   <h1 style="margin:4px 0 4px;font-size:24px">Pedidos de ${esc(h.nombre)}</h1><p style="margin:0 0 12px;color:var(--gris)">Último año, de cualquier vendedor. Toque un pedido para ver qué llevaba.</p>
+   <div class="tabla"><div class="tr th" style="grid-template-columns:110px minmax(0,1fr) 110px 130px 160px"><span>Pedido</span><span>Vendedor</span><span>Fecha</span><span class="num">Total</span><span>Estado</span></div>
+   ${h.pedidos.length?h.pedidos.map(p=>filaPed(p,true)).join(""):`<div class="vacio">Este cliente no tiene pedidos en el último año.</div>`}</div>`}
 // Comparte el PDF como archivo (WhatsApp, correo…) con el menú de compartir de la tablet
 function nombreArchivo(s){return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9 ._-]/g,"").replace(/\s+/g," ").trim().slice(0,90)}
 async function compartirPdf(url,archivo,texto){
@@ -368,7 +384,7 @@ function vistaDetalle(){
       <small style="color:var(--gris)">${fecha(f.fecha)} · ${col(f.total)} · ${f.pagada?'<b style="color:var(--verde)">Pagada</b>':"Saldo "+col(f.saldo)}</small></div>
       <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(f.link)}" target="_blank" rel="noopener">Ver factura (PDF)</a>
       ${botonCli(f.link,(f.nota?"nota de crédito ":"factura ")+f.num,f.total)}${botonArchivo(f.link,(f.nota?"Nota de credito ":"Factura ")+f.num+" - "+p.cliente,(f.nota?"Nota de crédito ":"Factura ")+f.num+" de Químicas ARJI")}</div>`}).join("");
-  return `<a href="#" onclick="S.vista='mis';render();return false" style="font-weight:700;text-decoration:none;color:var(--rojo)">‹ Volver a mis pedidos</a>
+  return `<a href="#" onclick="S.vista='${S.volver==="historial"?"historial":"mis"}';render();return false" style="font-weight:700;text-decoration:none;color:var(--rojo)">‹ ${S.volver==="historial"?"Volver a los pedidos de "+esc(S.hist?.nombre||"el cliente"):"Volver a mis pedidos"}</a>
    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px"><h1 style="margin:0;font-size:24px">${esc(p.num)} · ${esc(p.cliente)}</h1><span class="pill p-conf">${esc(est)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span></div>
    ${p.cotLink&&!d.facturas.length?`<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><div style="flex:1;min-width:220px"><span class="lbl">${p.estado==="draft"||p.estado==="sent"?"Cotización":"Pedido"}</span><div style="font-weight:800">${esc(p.num)} · ${col(p.total)}</div><small style="color:var(--gris)">El cliente la ve con el diseño LEON ROJO y la puede guardar como PDF</small></div>
      <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(p.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>
@@ -414,7 +430,7 @@ function render(){
   if(!S.pin||!S.agente){$("main").innerHTML=S.pin?`<div class="vacio">No se pudo entrar todavía.<br><br><button class="btn b-rojo" onclick="iniciar()">Intentar de nuevo</button> <button class="btn b-gris" onclick="S.pin='';try{localStorage.removeItem('ventas_pin')}catch(e){};render()">Cambiar PIN</button></div>`:vistaPin();return}
   if(S.sup){$("main").innerHTML=vistaAjustes();return}
   if(S.vista==="pedido"){$("main").innerHTML=vistaPedido();pintarPedido();return}
-  $("main").innerHTML=S.vista==="detalle"&&S.det?vistaDetalle():S.vista==="mis"?vistaMis():S.vista==="estado"&&S.estado?vistaEstado():vistaClientes();
+  $("main").innerHTML=S.vista==="detalle"&&S.det?vistaDetalle():S.vista==="historial"&&S.hist?vistaHistorial():S.vista==="mis"?vistaMis():S.vista==="estado"&&S.estado?vistaEstado():vistaClientes();
 }
 render();
 if(S.pin)iniciar();

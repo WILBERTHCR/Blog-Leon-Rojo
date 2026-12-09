@@ -318,9 +318,18 @@ case 'crear':
     out($res);
 
 case 'pedidos':
-    $desde = (new DateTime(hoy()))->modify('-45 days')->format('Y-m-d');
-    $sos = ex('sale.order', 'search_read', [[['user_id', '=', $AUID], ['date_order', '>=', $desde]]],
-        ['fields' => ['name', 'partner_id', 'date_order', 'amount_total', 'state', 'invoice_status', 'picking_ids'], 'order' => 'date_order desc', 'limit' => 200]);
+    // Sin cliente: los pedidos del agente de los últimos 45 días. Con cliente (de su cartera): todos los pedidos de ese cliente del último año, los haya hecho quien los haya hecho (9 dic 2026)
+    $cid = (int)($in['cliente'] ?? 0);
+    if ($cid) {
+        cliente($cid);
+        $desde = (new DateTime(hoy()))->modify('-365 days')->format('Y-m-d');
+        $dom = [['partner_id', 'child_of', $cid], ['date_order', '>=', $desde], ['state', '!=', 'cancel']];
+    } else {
+        $desde = (new DateTime(hoy()))->modify('-45 days')->format('Y-m-d');
+        $dom = [['user_id', '=', $AUID], ['date_order', '>=', $desde]];
+    }
+    $sos = ex('sale.order', 'search_read', [$dom],
+        ['fields' => ['name', 'partner_id', 'date_order', 'amount_total', 'state', 'invoice_status', 'picking_ids', 'user_id'], 'order' => 'date_order desc', 'limit' => $cid ? 60 : 200]);
     $pids = [];
     foreach ($sos as $s) $pids = array_merge($pids, $s['picking_ids']);
     $pk = $pids ? array_column(ex('stock.picking', 'read', [array_values(array_unique($pids))], ['fields' => ['state', 'x_alisto_lock', 'x_esperando_producto', 'picking_type_code']]), null, 'id') : [];
@@ -338,19 +347,25 @@ case 'pedidos':
                 elseif ($p['x_alisto_lock']) $e = 'Alistando';
             }
         }
-        $res[] = ['num' => $s['name'], 'cliente' => m2o($s['partner_id']), 'fecha' => $s['date_order'], 'total' => (float)$s['amount_total'], 'estado' => $e];
+        $res[] = ['num' => $s['name'], 'cliente' => m2o($s['partner_id']), 'fecha' => $s['date_order'], 'total' => (float)$s['amount_total'], 'estado' => $e, 'vendedor' => m2o($s['user_id'])];
     }
     out(['ok' => true, 'pedidos' => $res]);
 
 case 'pedido':
     $num = trim((string)($in['num'] ?? ''));
-    $so = ex('sale.order', 'search_read', [[['name', '=', $num], ['user_id', '=', $AUID]]],
-        ['fields' => ['name', 'partner_id', 'date_order', 'amount_untaxed', 'amount_tax', 'amount_total', 'state', 'invoice_ids', 'create_uid'], 'limit' => 1]);
-    if (!$so) fail('Ese pedido no es suyo o no existe.', 404);
+    $so = ex('sale.order', 'search_read', [[['name', '=', $num]]],
+        ['fields' => ['name', 'partner_id', 'date_order', 'amount_untaxed', 'amount_tax', 'amount_total', 'state', 'invoice_ids', 'create_uid', 'user_id'], 'limit' => 1]);
+    if (!$so) fail('Ese pedido no existe.', 404);
     $so = $so[0];
+    // Puede verlo si es suyo o si el cliente es de su cartera
+    if (m2oid($so['user_id']) !== $AUID) {
+        $com = ex('res.partner', 'read', [[m2oid($so['partner_id'])]], ['fields' => ['commercial_partner_id']]);
+        $mios = array_flip(array_map('intval', array_column(cartera(), 'id')));
+        if (!$com || !isset($mios[m2oid($com[0]['commercial_partner_id'])])) fail('Ese pedido no es de un cliente de su cartera.', 404);
+    }
     $ls = ex('sale.order.line', 'search_read', [[['order_id', '=', (int)$so['id']], ['display_type', '=', false]]],
         ['fields' => ['product_id', 'product_uom_qty', 'qty_delivered', 'qty_invoiced', 'price_unit', 'discount', 'price_total'], 'order' => 'sequence asc, id asc']);
-    $editable = in_array($so['state'], ['draft', 'sent'], true) && m2oid($so['create_uid']) === uid();
+    $editable = in_array($so['state'], ['draft', 'sent'], true) && m2oid($so['create_uid']) === uid() && m2oid($so['user_id']) === $AUID;
     $fs = [];
     if ($so['invoice_ids']) {
         $mv = ex('account.move', 'read', [$so['invoice_ids']], ['fields' => ['name', 'move_type', 'state', 'invoice_date', 'amount_total', 'amount_residual', 'payment_state']]);
