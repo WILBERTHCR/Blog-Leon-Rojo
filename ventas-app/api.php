@@ -265,13 +265,40 @@ case 'crear':
     }
     $motivo = trim(mb_substr((string)($in['motivo'] ?? ''), 0, 500));
     if ($ajustes && mb_strlen($motivo) < 4) fail('Escriba el motivo del descuento o del cambio de precio.');
+    $editar = trim((string)($in['editar'] ?? ''));
+    $cambios = '';
+    if ($editar !== '') {
+        // Corrección de una cotización hecha desde la app, solo si sigue sin confirmar (8 dic 2026)
+        $ed = ex('sale.order', 'search_read', [[['name', '=', $editar], ['user_id', '=', $AUID]]], ['fields' => ['state', 'create_uid', 'partner_id', 'order_line'], 'limit' => 1]);
+        if (!$ed) fail('Esa cotización no es suya o no existe.', 404);
+        $ed = $ed[0];
+        if (m2oid($ed['create_uid']) !== uid()) fail('Esa cotización no se hizo desde la app; pídale a facturación que la corrija.');
+        if (!in_array($ed['state'], ['draft', 'sent'], true)) fail('La oficina ya confirmó ' . $editar . ', ya no se puede corregir desde la app. Pídale a facturación el cambio.');
+        if (m2oid($ed['partner_id']) !== (int)$c['id']) fail('El cliente no coincide con la cotización.');
+        $viejas = $ed['order_line'] ? ex('sale.order.line', 'read', [$ed['order_line']], ['fields' => ['product_id', 'product_uom_qty', 'discount', 'display_type']]) : [];
+        $antes = []; $ahora = [];
+        foreach ($viejas as $v) if (!$v['display_type'] && $v['product_id']) { $k = m2o($v['product_id']) . ($v['discount'] >= 99.9 ? ' (regalo)' : ''); $antes[$k] = ($antes[$k] ?? 0) + (float)$v['product_uom_qty']; }
+        foreach ($orden as $o) { $k = $p[$o[2]['product_id']]['nombre'] . ($o[2]['discount'] >= 99.9 ? ' (regalo)' : ''); $ahora[$k] = ($ahora[$k] ?? 0) + (float)$o[2]['product_uom_qty']; }
+        foreach (array_unique(array_merge(array_keys($antes), array_keys($ahora))) as $k) {
+            $a = $antes[$k] ?? 0; $b = $ahora[$k] ?? 0;
+            if (abs($a - $b) > 0.0001) $cambios .= '<li>' . e($k) . ': ' . ($a ? (0 + $a) : 'no estaba') . ' → ' . ($b ? (0 + $b) : 'quitado') . '</li>';
+        }
+        // Re-lee el estado justo antes de escribir, por si facturación la confirmó mientras tanto
+        $st = ex('sale.order', 'read', [[(int)$ed['id']]], ['fields' => ['state']]);
+        if (!in_array($st[0]['state'] ?? '', ['draft', 'sent'], true)) fail('La oficina acaba de confirmar ' . $editar . '. No se cambió nada; pídale a facturación el cambio.');
+        $cmd = array_map(fn($i) => [2, (int)$i, 0], $ed['order_line']);
+        ex('sale.order', 'write', [[(int)$ed['id']], ['order_line' => array_merge($cmd, $orden)]]);
+        $soId = (int)$ed['id'];
+    } else {
     $vals = ['partner_id' => (int)$c['id'], 'user_id' => $AUID, 'pricelist_id' => plId($c), 'order_line' => $orden];
     if (m2oid($c['property_payment_term_id'])) $vals['payment_term_id'] = m2oid($c['property_payment_term_id']);
     $u = ex('res.users', 'read', [[$AUID]], ['fields' => ['sale_team_id']]);
     if ($u && m2oid($u[0]['sale_team_id'])) $vals['team_id'] = m2oid($u[0]['sale_team_id']);
     $soId = (int)ex('sale.order', 'create', [$vals]);
+    }
     $nota = trim(mb_substr((string)($in['nota'] ?? ''), 0, 1000));
-    $msg = 'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.' . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
+    $msg = ($editar !== '' ? '<b>✏ Cotización CORREGIDA</b> desde la app de ventas por ' . e($ANOM) . '.' . ($cambios ? '<ul>' . $cambios . '</ul>' : ' (sin cambios de cantidades)') :
+        'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.') . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
     if ($ajustes) {
         $msg .= '<br><b>⚠ Descuentos o precios cambiados por el agente:</b><ul>';
         foreach ($ajustes as $a) $msg .= '<li>' . e($a['producto']) . ' (cant. ' . e((string)$a['cant']) . '): lista ₡' . number_format($a['lista'], 2) .
@@ -280,7 +307,7 @@ case 'crear':
     }
     ex('sale.order', 'message_post', [[$soId]], ['body' => $msg, 'message_type' => 'comment', 'subtype_xmlid' => 'mail.mt_note']);
     $so = ex('sale.order', 'read', [[$soId]], ['fields' => ['name', 'amount_total']]);
-    $res = ['ok' => true, 'pedido' => $so[0]['name'], 'total' => $so[0]['amount_total'],
+    $res = ['ok' => true, 'pedido' => $so[0]['name'], 'total' => $so[0]['amount_total'], 'corregida' => $editar !== '',
          'cotLink' => 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com') . '/cot.php?t=' . firmar('cot', $soId, 30),
          'tel' => $c['mobile'] ?: $c['phone'] ?: '', 'correo' => $c['email'] ?: '', 'cliente' => $c['name']];
     if ($ajustes) @file_put_contents(__DIR__ . '/.cache/ajustes.jsonl', json_encode(['fecha' => date('c'), 'agente' => $ANOM, 'pedido' => $so[0]['name'],
@@ -316,11 +343,12 @@ case 'pedidos':
 case 'pedido':
     $num = trim((string)($in['num'] ?? ''));
     $so = ex('sale.order', 'search_read', [[['name', '=', $num], ['user_id', '=', $AUID]]],
-        ['fields' => ['name', 'partner_id', 'date_order', 'amount_untaxed', 'amount_tax', 'amount_total', 'state', 'invoice_ids'], 'limit' => 1]);
+        ['fields' => ['name', 'partner_id', 'date_order', 'amount_untaxed', 'amount_tax', 'amount_total', 'state', 'invoice_ids', 'create_uid'], 'limit' => 1]);
     if (!$so) fail('Ese pedido no es suyo o no existe.', 404);
     $so = $so[0];
     $ls = ex('sale.order.line', 'search_read', [[['order_id', '=', (int)$so['id']], ['display_type', '=', false]]],
         ['fields' => ['product_id', 'product_uom_qty', 'qty_delivered', 'qty_invoiced', 'price_unit', 'discount', 'price_total'], 'order' => 'sequence asc, id asc']);
+    $editable = in_array($so['state'], ['draft', 'sent'], true) && m2oid($so['create_uid']) === uid();
     $fs = [];
     if ($so['invoice_ids']) {
         $mv = ex('account.move', 'read', [$so['invoice_ids']], ['fields' => ['name', 'move_type', 'state', 'invoice_date', 'amount_total', 'amount_residual', 'payment_state']]);
@@ -334,11 +362,13 @@ case 'pedido':
     }
     $pc = ex('res.partner', 'read', [[m2oid($so['partner_id'])]], ['fields' => ['mobile', 'phone', 'email']])[0] ?? [];
     out(['ok' => true, 'pedido' => ['num' => $so['name'], 'cliente' => m2o($so['partner_id']), 'fecha' => $so['date_order'], 'estado' => $so['state'],
+        'editable' => $editable, 'clienteId' => m2oid($so['partner_id']),
         'sub' => (float)$so['amount_untaxed'], 'iva' => (float)$so['amount_tax'], 'total' => (float)$so['amount_total'],
         'tel' => ($pc['mobile'] ?? '') ?: ($pc['phone'] ?? '') ?: '', 'correo' => ($pc['email'] ?? '') ?: '',
         'cotLink' => $so['state'] === 'cancel' ? '' : 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com') . '/cot.php?t=' . firmar('cot', (int)$so['id'], 30)],
         'lineas' => array_map(fn($l) => ['nombre' => preg_replace('/^\[[^\]]*\]\s*/', '', m2o($l['product_id'])), 'cant' => (float)$l['product_uom_qty'],
-            'entregado' => (float)$l['qty_delivered'], 'precio' => (float)$l['price_unit'], 'bonif' => $l['discount'] >= 99.9, 'total' => (float)$l['price_total']], $ls),
+            'entregado' => (float)$l['qty_delivered'], 'precio' => (float)$l['price_unit'], 'bonif' => $l['discount'] >= 99.9, 'total' => (float)$l['price_total'],
+            'pid' => m2oid($l['product_id']), 'desc' => (float)$l['discount']], $ls),
         'facturas' => $fs]);
 
 case 'estado':

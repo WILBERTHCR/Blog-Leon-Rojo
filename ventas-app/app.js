@@ -76,7 +76,7 @@ function barra(){
 }
 function salir(){modal(`<h2>¿Salir?</h2><p>Para volver a entrar va a necesitar su PIN.</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Cancelar</button><button class="btn b-rojo" onclick="cerrarModal();S.pin='';S.agente='';try{localStorage.removeItem('ventas_pin')}catch(e){};render()">Salir</button></div>`)}
 function ir(v){
-  if(v==="clientes"&&S.vista==="pedido"&&S.carrito.length){modal(`<h2>Tiene un pedido sin enviar</h2><p>Si sale, el pedido de <b>${esc(S.sel?.cliente?.nombre||"")}</b> se borra.</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Seguir con el pedido</button><button class="btn b-rojo" onclick="cerrarModal();S.carrito=[];S.nota='';S.motivo='';borrarBorrador();ir('clientes')">Borrar y salir</button></div>`);return}
+  if(v==="clientes"&&S.vista==="pedido"&&S.carrito.length){modal(`<h2>${S.editar?"No ha guardado la corrección":"Tiene un pedido sin enviar"}</h2><p>${S.editar?`Si sale, la cotización ${esc(S.editar.num)} queda como estaba.`:`Si sale, el pedido de <b>${esc(S.sel?.cliente?.nombre||"")}</b> se borra.`}</p><div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Seguir con el pedido</button><button class="btn b-rojo" onclick="cerrarModal();S.carrito=[];S.nota='';S.motivo='';S.editar=null;borrarBorrador();ir('clientes')">Borrar y salir</button></div>`);return}
   if(v==="mis"&&S.vista==="pedido"&&S.carrito.length){toast("Envíe o borre el pedido antes de salir.");return}
   S.vista=v;render();window.scrollTo(0,0);
   if(v==="mis")hacer(async()=>{const [p,m]=await Promise.all([api("pedidos"),api("meta")]);S.pedidos=p.pedidos;S.meta=m;render()});
@@ -132,7 +132,7 @@ function panelCliente(){
    <button class="btn b-rojo" style="height:58px;font-size:18px;margin-top:8px" onclick="empezar(false)">Empezar pedido →</button>`;
 }
 function empezar(repetir){
-  S.carrito=[];S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  S.editar=null;S.carrito=[];S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
   if(repetir)S.sel.ultimo.forEach(l=>agregar(l.id,l.cant,false,null,true));
   S.vista="pedido";render();window.scrollTo(0,0);
   hacer(async()=>{
@@ -218,15 +218,15 @@ document.addEventListener("focusout",()=>setTimeout(()=>{if(S.derPend&&S.vista==
 
 // ---------- borrador: el pedido se guarda en la tablet por si la página se recarga o se cae la señal ----------
 function guardarBorrador(){try{
-  if(S.vista==="pedido"&&S.carrito.length&&S.sel)localStorage.setItem("ventas_borrador",JSON.stringify({ag:S.agente,t:Date.now(),sel:S.sel,carrito:S.carrito,nota:S.nota,motivo:S.motivo,clave:S.clave}));
+  if(S.vista==="pedido"&&S.carrito.length&&S.sel)localStorage.setItem("ventas_borrador",JSON.stringify({ag:S.agente,t:Date.now(),sel:S.sel,carrito:S.carrito,nota:S.nota,motivo:S.motivo,clave:S.clave,editar:S.editar||null}));
   else if(!S.carrito.length)localStorage.removeItem("ventas_borrador")}catch(e){}}
 function borrarBorrador(){try{localStorage.removeItem("ventas_borrador")}catch(e){}}
 function revisarBorrador(){let b=null;try{b=JSON.parse(localStorage.getItem("ventas_borrador")||"null")}catch(e){}
   if(!b||!b.carrito?.length||b.ag!==S.agente||Date.now()-b.t>2*86400000)return;
-  modal(`<h2>Tiene un pedido sin enviar</h2><p><b>${esc(b.sel.cliente.nombre)}</b> · ${b.carrito.length} líneas</p><p style="font-size:14px;color:var(--gris)">Quedó guardado en esta tablet.</p>
+  modal(`<h2>${b.editar?"Tiene una corrección sin guardar":"Tiene un pedido sin enviar"}</h2><p><b>${esc(b.sel.cliente.nombre)}</b>${b.editar?" · "+esc(b.editar.num):""} · ${b.carrito.length} líneas</p><p style="font-size:14px;color:var(--gris)">Quedó guardado en esta tablet.</p>
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal();borrarBorrador()">Borrarlo</button><button class="btn b-rojo" onclick="cerrarModal();seguirBorrador()">Seguir con el pedido</button></div>`)}
 function seguirBorrador(){let b=null;try{b=JSON.parse(localStorage.getItem("ventas_borrador")||"null")}catch(e){};if(!b)return;
-  S.sel=b.sel;S.carrito=b.carrito;S.nota=b.nota||"";S.motivo=b.motivo||"";S.clave=b.clave||Date.now().toString(36);S.precios={};S.vista="pedido";render();window.scrollTo(0,0);
+  S.sel=b.sel;S.editar=b.editar||null;S.carrito=b.carrito;S.nota=b.nota||"";S.motivo=b.motivo||"";S.clave=b.clave||Date.now().toString(36);S.precios={};S.vista="pedido";render();window.scrollTo(0,0);
   hacer(async()=>{if(!S.productos){const j=await api("productos");S.productos=j.productos}
     await traerPrecios(S.carrito.map(l=>l.id));render()})}
 function cats(){const s=new Set((S.productos||[]).map(grupo));return ["Todos",...[...GRUPOS.map(g=>g[0]),"Seguridad","Tubería","Otros"].filter(g=>s.has(g))]}
@@ -264,24 +264,26 @@ function panelCarrito(){
   const ls=S.carrito.map((l,i)=>{const p=S.precios[l.id];
     return `<div class="lin"><div class="n"><b>${esc(l.nombre)}</b><small>${p&&p.precio!=null?(l.bonif?"₡ 0 ":col(precioLinea(l)*l.cant)+" "):"Calculando precio… "}${l.bonif?'<span class="bon">Bonificación</span>':""}${!l.bonif&&l.precio!=null?` <span class="bon" style="background:#fff3cd;color:#7a5a00">Precio ${col(l.precio)} (lista ${col(p.precio)})</span>`:""}${!l.bonif&&l.desc>0?` <span class="bon" style="background:#fff3cd;color:#7a5a00">−${l.desc} %</span>`:""}</small></div>
     <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onfocus="this.select()" onclick="this.select()" onchange="fijar(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" ${l.bonif?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button>${!l.bonif&&p&&p.precio!=null?`<button aria-label="Precio y descuento" title="Precio y descuento" onclick="ajustar(${i})" style="font-size:14px;width:auto;padding:0 8px">₡ %</button>`:""}<button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
-  return `<span class="lbl">Pedido para</span><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:19px">${esc(c?.nombre||"")}</b></div>
+  return `${S.editar?`<div style="background:#fff3cd;color:#7a5a00;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-weight:700">✏ Corrigiendo la cotización ${esc(S.editar.num)}</div>`:""}<span class="lbl">Pedido para</span><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:19px">${esc(c?.nombre||"")}</b></div>
    <div class="lineas">${ls||`<div class="vacio">Agregue productos del catálogo.</div>`}</div>
    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl">Notas para alistado</span><textarea rows="2" placeholder="Ej.: entregar en la bodega de atrás" oninput="S.nota=this.value">${esc(S.nota)}</textarea></label>
    ${hayAjustes()?`<label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl" style="color:var(--rojo2)">Motivo del descuento o precio (obligatorio)</span><textarea rows="2" placeholder="Ej.: igualamos precio de la competencia" oninput="S.motivo=this.value;$('btnEnv').disabled=this.value.trim().length<4">${esc(S.motivo)}</textarea></label>`:""}
    <div class="tot"><span style="font-weight:700">Total con IVA</span><b>${col(t.total)}</b></div>
    ${barraCupon(t)}
    <small style="color:var(--gris);margin:2px 0 10px">Precios de la lista ${esc(c?.lista||"")}, calculados por Odoo</small>
-   <button id="btnEnv" class="btn b-rojo" style="height:56px;font-size:18px" ${!S.carrito.length||t.falta||S.carrito.some(l=>S.precios[l.id]&&S.precios[l.id].precio==null)||(hayAjustes()&&S.motivo.trim().length<4)?"disabled":""} onclick="confirmar()">Enviar cotización a oficina</button>`;
+   <button id="btnEnv" class="btn b-rojo" style="height:56px;font-size:18px" ${!S.carrito.length||t.falta||S.carrito.some(l=>S.precios[l.id]&&S.precios[l.id].precio==null)||(hayAjustes()&&S.motivo.trim().length<4)?"disabled":""} onclick="confirmar()">${S.editar?"Guardar corrección":"Enviar cotización a oficina"}</button>`;
 }
 function confirmar(){const t=totales();
+  if(S.editar)return modal(`<h2>¿Guardar la corrección de ${esc(S.editar.num)}?</h2><p>Cliente: <b>${esc(S.sel.cliente.nombre)}</b><br>${S.carrito.length} líneas · Total con IVA <b>${col(t.total)}</b></p><p style="font-size:14px;color:var(--gris)">La misma cotización se actualiza en Odoo y queda anotado qué cambió. Si la oficina ya la confirmó, no se cambia nada.</p>
+  <div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Revisar otra vez</button><button class="btn b-rojo" onclick="enviar()">Sí, guardar</button></div>`);
   modal(`<h2>¿Enviar la cotización?</h2><p>Cliente: <b>${esc(S.sel.cliente.nombre)}</b><br>${S.carrito.length} líneas · Total con IVA <b>${col(t.total)}</b></p><p style="font-size:14px;color:var(--gris)">Queda en Odoo como cotización a su nombre. La oficina la revisa y la confirma para que pase a alisto.</p>
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Revisar otra vez</button><button class="btn b-rojo" onclick="enviar()">Sí, enviar</button></div>`)}
 function enviar(){cerrarModal();hacer(async()=>{
-  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,nota:S.nota,motivo:hayAjustes()?S.motivo:"",lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif,precio:l.bonif?null:(l.precio??null),desc:l.bonif?0:(l.desc||0)}))});
-  S.carrito=[];S.nota="";S.motivo="";S.vista="clientes";borrarBorrador();render();
-  modal(`<h2>Cotización enviada</h2><p>Quedó en Odoo como <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
+  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,editar:S.editar?.num||"",nota:S.nota,motivo:hayAjustes()?S.motivo:"",lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif,precio:l.bonif?null:(l.precio??null),desc:l.bonif?0:(l.desc||0)}))});
+  S.carrito=[];S.nota="";S.motivo="";S.editar=null;S.vista="clientes";borrarBorrador();render();
+  modal(`<h2>${j.corregida?"Cotización corregida":"Cotización enviada"}</h2><p>${j.corregida?"Se actualizó":"Quedó en Odoo como"} <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
    <p style="font-size:15px">Mándele el PDF a facturación para que la confirme y, si quiere, también al cliente.</p>
-   <div class="acc" style="justify-content:flex-start"><a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>${botonFact(j.cotLink,j.pedido,j.cliente,j.total)}${botonCli(j.cotLink,"cotización "+j.pedido,j.total)}${botonArchivo(j.cotLink,"Cotizacion "+j.pedido+" - "+j.cliente,"Cotización "+j.pedido+" de Químicas ARJI")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
+   <div class="acc" style="justify-content:flex-start"><a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>${botonFact(j.cotLink,j.pedido,j.cliente,j.total,j.corregida)}${botonCli(j.cotLink,"cotización "+j.pedido,j.total)}${botonArchivo(j.cotLink,"Cotizacion "+j.pedido+" - "+j.cliente,"Cotización "+j.pedido+" de Químicas ARJI")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
 })}
 
 // ---------- 3. mis pedidos y meta ----------
@@ -306,6 +308,16 @@ function vistaMis(){
 }
 
 // ---------- detalle de un pedido y su factura ----------
+// Corregir una cotización hecha desde la app que todavía no confirman (8 dic 2026)
+function corregir(){const d=S.det,p=d.pedido;if(!p.editable)return;hacer(async()=>{
+  const c=await api("cliente",{id:p.clienteId});S.sel=c;S.selId=p.clienteId;
+  if(!S.productos){const j=await api("productos");S.productos=j.productos}
+  S.carrito=d.lineas.map(l=>({id:l.pid,cant:l.cant,bonif:!!l.bonif,kit:null,nombre:l.nombre,_pu:l.precio,desc:l.bonif?0:(l.desc||0),precio:null}));
+  S.editar={num:p.num};S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);S.precios={};
+  await traerPrecios(S.carrito.map(l=>l.id));
+  S.carrito.forEach(l=>{const pr=S.precios[l.id];if(!l.bonif&&pr&&pr.precio!=null&&Math.abs(l._pu-pr.precio)>=0.01)l.precio=l._pu;delete l._pu});
+  if(hayAjustes())S.motivo="Mismo motivo de la cotización original";
+  S.vista="pedido";render();window.scrollTo(0,0);toast("Corrija y toque «Guardar corrección»",4000)})}
 function verPedido(num){hacer(async()=>{S.det=await api("pedido",{num});S.vista="detalle";render();window.scrollTo(0,0)})}
 // Comparte el PDF como archivo (WhatsApp, correo…) con el menú de compartir de la tablet
 function nombreArchivo(s){return String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9 ._-]/g,"").replace(/\s+/g," ").trim().slice(0,90)}
@@ -326,7 +338,7 @@ function botonPdf(link,archivo,texto,etiqueta,clase){return `<button class="btn 
 // Botón para mandarle el PDF a la encargada de facturación (la oficina confirma con eso)
 // Igual que el estado de cuenta: abre WhatsApp con el mensaje y el enlace al PDF (más fácil para los agentes, 8 dic 2026)
 function botonWa(texto,etiqueta,clase){return `<button class="btn ${clase||"b-rojo"}" onclick="abrirWa(this.dataset.t)" data-t="${esc(texto)}">${etiqueta}</button>`}
-function botonFact(link,num,cliente,total){return botonWa(`Favor confirmar ${num} - ${cliente} por ${col(total)}. ${S.agente}\nPDF: ${link}`,"📤 Mandar a facturación","b-negro")}
+function botonFact(link,num,cliente,total,corr){return botonWa(`${corr?"CORREGIDA - ":""}Favor confirmar ${num} - ${cliente} por ${col(total)}. ${S.agente}\nPDF: ${link}`,"📤 Mandar a facturación","b-negro")}
 function botonCli(link,doc,total){return botonWa(`Buenas, le compartimos su ${doc} de Químicas ARJI por ${col(total)}. Puede verla en PDF aquí:\n${link}\nCualquier consulta, con gusto le ayudamos.`,"Enviar al cliente por WhatsApp")}
 function botonArchivo(link,archivo,texto){return botonPdf(link,archivo,texto,"Compartir archivo PDF","b-blanco")}
 function botonesEnviar(link,tel,correo,texto,asunto,verTxt){const txt=texto+"\n"+link;
@@ -346,6 +358,7 @@ function vistaDetalle(){
    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 14px"><h1 style="margin:0;font-size:24px">${esc(p.num)} · ${esc(p.cliente)}</h1><span class="pill p-conf">${esc(est)}</span><span style="color:var(--gris)">${fecha(p.fecha)}</span></div>
    ${p.cotLink&&!d.facturas.length?`<div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px"><div style="flex:1;min-width:220px"><span class="lbl">${p.estado==="draft"||p.estado==="sent"?"Cotización":"Pedido"}</span><div style="font-weight:800">${esc(p.num)} · ${col(p.total)}</div><small style="color:var(--gris)">El cliente la ve con el diseño LEON ROJO y la puede guardar como PDF</small></div>
      <a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(p.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>
+     ${p.editable?`<button class="btn b-blanco" style="border:2px solid #7a5a00;color:#7a5a00" onclick="corregir()">✏ Corregir</button>`:""}
      ${p.estado==="draft"||p.estado==="sent"?botonFact(p.cotLink,p.num,p.cliente,p.total):""}
      ${botonCli(p.cotLink,(p.estado==="draft"||p.estado==="sent"?"cotización ":"pedido ")+p.num,p.total)}${botonArchivo(p.cotLink,(p.estado==="draft"||p.estado==="sent"?"Cotizacion ":"Pedido ")+p.num+" - "+p.cliente,(p.estado==="draft"||p.estado==="sent"?"Cotización ":"Pedido ")+p.num+" de Químicas ARJI")}</div>`:""}
    ${facs?`<div style="display:flex;flex-direction:column;gap:10px;margin-bottom:14px">${facs}</div>`:`<div class="card" style="padding:12px 16px;margin-bottom:14px;color:var(--gris)">Todavía no tiene factura. Cuando la oficina facture este pedido, aquí aparece para verla y enviarla al cliente.</div>`}
