@@ -220,6 +220,8 @@ document.addEventListener("focusout",()=>setTimeout(()=>{if(S.derPend&&S.vista==
 function guardarBorrador(){try{
   if(S.vista==="pedido"&&S.carrito.length&&S.sel)localStorage.setItem("ventas_borrador",JSON.stringify({ag:S.agente,t:Date.now(),sel:S.sel,carrito:S.carrito,nota:S.nota,motivo:S.motivo,clave:S.clave,editar:S.editar||null}));
   else if(!S.carrito.length)localStorage.removeItem("ventas_borrador")}catch(e){}}
+// Si la página se va a recargar o cerrar con un pedido a medias, el navegador pregunta antes («¿Salir del sitio?»)
+window.addEventListener("beforeunload",e=>{if(S.vista==="pedido"&&S.carrito.length&&!S.saliendo){guardarBorrador();e.preventDefault();e.returnValue=""}});
 function borrarBorrador(){try{localStorage.removeItem("ventas_borrador")}catch(e){}}
 function revisarBorrador(){let b=null;try{b=JSON.parse(localStorage.getItem("ventas_borrador")||"null")}catch(e){}
   if(!b||!b.carrito?.length||b.ag!==S.agente||Date.now()-b.t>2*86400000)return;
@@ -333,7 +335,7 @@ async function compartirPdf(url,archivo,texto){
   });
 }
 // Abre WhatsApp directo (sin el menú «Abrir con»); si no abrió en 1,5 s, usa wa.me
-function abrirWa(txt){let fue=false;const v=()=>{if(document.hidden)fue=true};document.addEventListener("visibilitychange",v);
+function abrirWa(txt){S.saliendo=true;setTimeout(()=>S.saliendo=false,3000);let fue=false;const v=()=>{if(document.hidden)fue=true};document.addEventListener("visibilitychange",v);
   location.href="whatsapp://send?text="+encodeURIComponent(txt);
   setTimeout(()=>{document.removeEventListener("visibilitychange",v);if(!fue&&!document.hidden)window.open("https://wa.me/?text="+encodeURIComponent(txt),"_blank","noopener")},1500)}
 function botonPdf(link,archivo,texto,etiqueta,clase){return `<button class="btn ${clase||"b-rojo"}" onclick="compartirPdf('${esc(link)}','${esc(nombreArchivo(archivo))}','${esc(texto.replace(/'/g,""))}')">${etiqueta||"Enviar PDF"}</button>`}
