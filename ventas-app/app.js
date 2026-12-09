@@ -70,7 +70,7 @@ function barra(){
   <button class="tab ${S.vista==="clientes"||S.vista==="pedido"||S.vista==="estado"||S.vista==="historial"||(S.vista==="detalle"&&S.volver==="historial")?"on":""}" onclick="ir('clientes')">Nuevo pedido</button>
   <button class="tab ${S.vista==="mis"||(S.vista==="detalle"&&S.volver!=="historial")?"on":""}" onclick="ir('mis')">Mis pedidos y meta</button>
   <div class="sp"></div>
-  ${pct!=null?`<span class="chip meta">Meta ${pct} %<span class="mini"><i style="width:${Math.min(100,pct/1.1)}%"></i></span></span>`:""}
+  ${pct!=null?`<span class="chip meta" role="button" style="cursor:pointer" onclick="ir('mis')">Meta ${millones(S.meta.meta)} · ${pct} %<span class="mini"><i style="width:${Math.min(100,pct/1.1)}%"></i></span></span>`:""}
   <span class="chip">${esc(S.agente)}</span>
   <button class="tab" onclick="salir()">Salir</button>`;
 }
@@ -309,8 +309,11 @@ function filasMis(){if(S.pedidos==null)return `<div class="vacio">Cargando…</d
 function vistaMis(){
   const m=S.meta;let h="";
   if(m&&m.meta){const pct=m.facturado/m.meta*100,esc110=125,falta=Math.max(0,m.bono-m.facturado),dia=m.diasHabiles?falta/m.diasHabiles:falta,subio=m.v30>m.v30Inicio;
-    h+=`<div class="metas"><div class="card" style="padding:16px 20px"><span class="lbl">Ventas del mes (facturado sin IVA)</span>
-      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px"><b style="font-size:26px">${col(m.facturado)}</b><span style="color:var(--gris)">${Math.round(pct)} % de su meta de ${millones(m.meta)}</span></div>
+    h+=`<div class="metas"><div class="card" style="padding:16px 20px"><span class="lbl">Su meta de este mes (facturado sin IVA)</span>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;text-align:center">
+       <div style="background:#f4f4f5;border-radius:10px;padding:8px"><div style="font-size:13px;color:var(--gris)">Meta</div><b style="font-size:22px">${col(m.meta)}</b></div>
+       <div style="background:#f4f4f5;border-radius:10px;padding:8px"><div style="font-size:13px;color:var(--gris)">Lleva (${Math.round(pct)} %)</div><b style="font-size:22px;color:${m.facturado>=m.meta?"var(--verde)":"inherit"}">${col(m.facturado)}</b></div>
+       <div style="background:#f4f4f5;border-radius:10px;padding:8px"><div style="font-size:13px;color:var(--gris)">Le falta</div><b style="font-size:22px;color:${falta>0?"var(--rojo2)":"var(--verde)"}">${col(Math.max(0,m.meta-m.facturado))}</b></div></div>
       <div class="mbar" style="margin-top:34px"><i style="width:${Math.min(100,pct/esc110*100)}%;background:${m.facturado>=m.bono?"#16a34a":"var(--rojo)"}"></i>
         ${m.bono>m.meta?`<div class="mk" style="left:${100/esc110*100}%"><span style="left:auto;right:4px;transform:none">Meta ${millones(m.meta)}</span></div><div class="mk" style="left:${m.bono/m.meta*100/esc110*100}%"><span style="top:-24px;left:4px;transform:none">Bono ${millones(m.bono)}</span></div>`:`<div class="mk" style="left:${100/esc110*100}%"><span style="top:-24px;left:auto;right:4px;transform:none">Meta ${millones(m.meta)} · bono ${col(m.bonoMonto)}</span></div>`}</div>
       <div style="font-size:15px">${falta>0?`Le faltan <b>${col(falta)}</b> para el bono: unos <b>${col(dia)}</b> por día hábil (${m.diasHabiles} días hábiles).`:`<b style="color:var(--verde)">¡Ya llegó a la meta! Bono de ${col(m.bonoMonto)} si su vencido de más de 30 días no sube.</b>`}</div></div>
