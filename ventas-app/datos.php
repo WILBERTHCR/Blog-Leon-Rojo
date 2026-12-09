@@ -60,5 +60,11 @@ return [
     ],
 
     'sinpe' => '8994-4763',
+    // Cuentas para pagar (las mismas de la Factura LEON ROJO), todas a nombre de Químicas ARJI WGAC S.A.
+    'cuentas' => [
+        ['Banco Nacional', 'CR33015104710010010454'],
+        ['Banco de Costa Rica', 'CR87015201001020950841'],
+        ['BAC San José', 'CR32010200009353085363'],
+    ],
     'mensaje_estado' => 'Buenas, le compartimos su estado de cuenta con Químicas ARJI al {fecha}. Cualquier consulta, con gusto le ayudamos.',
 ];
