@@ -274,7 +274,8 @@ case 'crear':
         $ed = ex('sale.order', 'search_read', [[['name', '=', $editar], ['user_id', '=', $AUID]]], ['fields' => ['state', 'create_uid', 'partner_id', 'order_line'], 'limit' => 1]);
         if (!$ed) fail('Esa cotización no es suya o no existe.', 404);
         $ed = $ed[0];
-        if (m2oid($ed['create_uid']) !== uid()) fail('Esa cotización no se hizo desde la app; pídale a facturación que la corrija.');
+        if (!in_array(m2oid($ed['create_uid']), [uid(), $AUID], true)) fail('Esa cotización la hizo otra persona; pídale a facturación que la corrija.');
+        if (ex('sale.order.line', 'search_count', [[['order_id', '=', (int)$ed['id']], ['display_type', '!=', false]]])) fail('Esa cotización tiene secciones o notas; pídale a facturación que la corrija.');
         if (!in_array($ed['state'], ['draft', 'sent'], true)) fail('La oficina ya confirmó ' . $editar . ', ya no se puede corregir desde la app. Pídale a facturación el cambio.');
         if (m2oid($ed['partner_id']) !== (int)$c['id']) fail('El cliente no coincide con la cotización.');
         $viejas = $ed['order_line'] ? ex('sale.order.line', 'read', [$ed['order_line']], ['fields' => ['product_id', 'product_uom_qty', 'discount', 'display_type']]) : [];
@@ -365,7 +366,11 @@ case 'pedido':
     }
     $ls = ex('sale.order.line', 'search_read', [[['order_id', '=', (int)$so['id']], ['display_type', '=', false]]],
         ['fields' => ['product_id', 'product_uom_qty', 'qty_delivered', 'qty_invoiced', 'price_unit', 'discount', 'price_total'], 'order' => 'sequence asc, id asc']);
-    $editable = in_array($so['state'], ['draft', 'sent'], true) && m2oid($so['create_uid']) === uid() && m2oid($so['user_id']) === $AUID;
+    // Se puede corregir si sigue en cotización, es del agente y la hizo la app o el mismo agente en Odoo (10 dic 2026),
+    // siempre que no tenga secciones ni notas (esas líneas se perderían)
+    $editable = in_array($so['state'], ['draft', 'sent'], true) && m2oid($so['user_id']) === $AUID
+        && in_array(m2oid($so['create_uid']), [uid(), $AUID], true)
+        && !ex('sale.order.line', 'search_count', [[['order_id', '=', (int)$so['id']], ['display_type', '!=', false]]]);
     $fs = [];
     if ($so['invoice_ids']) {
         $mv = ex('account.move', 'read', [$so['invoice_ids']], ['fields' => ['name', 'move_type', 'state', 'invoice_date', 'amount_total', 'amount_residual', 'payment_state']]);
