@@ -200,6 +200,16 @@ function bonificar(i,toda){const l=S.carrito[i];if(!l)return;
     const o=S.carrito.find(x=>x!==l&&x.id===l.id&&x.bonif&&x.libre);if(o){o.cant=Math.round((o.cant+l.cant)*1000)/1000;S.carrito.splice(S.carrito.indexOf(l),1)}}
   else{const q=Number(String($("ajB").value).replace(",","."));if(!(q>0)){toast("Escriba la cantidad a bonificar.");return}agregar(l.id,q,true,null,true,true)}
   cerrarModal();pintarPedido();toast("Bonificación agregada. Escriba el motivo abajo.",4000)}
+// Descuento a todas las líneas de una vez (14 dic 2026); luego se puede quitar a una con «₡ %» → Descuento 0
+function descTodo(){const n=S.carrito.filter(l=>!l.bonif).length;if(!n)return;
+  const ya=S.carrito.find(l=>!l.bonif&&l.desc>0)?.desc||0;
+  modal(`<h2>Descuento a todo el pedido</h2><p>Se aplica a las <b>${n} líneas</b> (no a las bonificaciones). Después puede quitárselo a una línea con <b>₡ %</b> → Descuento 0.</p>
+  <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Descuento % (máximo 10)</span><input id="dT" inputmode="decimal" value="${ya||""}" placeholder="Ej.: 5" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
+  <div class="acc"><button class="btn b-gris" onclick="aplicarDescTodo(0)">Quitar a todas</button><button class="btn b-rojo" onclick="aplicarDescTodo(Number(String($('dT').value).replace(',','.')))">Aplicar a todas</button></div>`);
+  setTimeout(()=>$("dT")?.focus(),50)}
+function aplicarDescTodo(d){if(!(d>=0&&d<=10)){toast("El descuento máximo es 10 %.");return}
+  d=Math.round(d*100)/100;S.carrito.forEach(l=>{if(!l.bonif)l.desc=d});cerrarModal();pintarPedido();
+  toast(d?`Descuento de ${d} % aplicado a todas las líneas. Escriba el motivo abajo.`:"Se quitó el descuento a todas las líneas.",4000)}
 function guardarAjuste(i){const l=S.carrito[i],p=S.precios[l.id];
   const np=Number(String($("ajP").value).replace(",",".")),d=Number(String($("ajD").value).replace(",",".")||0);
   if(!(np>0)){toast("Escriba un precio válido.");return}
@@ -283,6 +293,7 @@ function panelCarrito(){
    <div class="lineas">${ls||`<div class="vacio">Agregue productos del catálogo.</div>`}</div>
    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl">Notas para alistado</span><textarea rows="2" placeholder="Ej.: entregar en la bodega de atrás" oninput="S.nota=this.value">${esc(S.nota)}</textarea></label>
    ${hayAjustes()?`<label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl" style="color:var(--rojo2)">Motivo del descuento, precio o bonificación (obligatorio)</span><textarea rows="2" placeholder="Ej.: igualamos precio de la competencia" oninput="S.motivo=this.value;const d=this.value.trim().length<4;$('btnEnv').disabled=d;if($('btnAt'))$('btnAt').disabled=d">${esc(S.motivo)}</textarea></label>`:""}
+   ${S.carrito.filter(l=>!l.bonif).length>=2?`<button class="btn b-blanco" style="margin-top:6px;border:1.5px solid #7a5a00;color:#7a5a00;min-height:42px;flex:none" onclick="descTodo()">% Descuento a todas las líneas</button>`:""}
    <div class="pie-ped"><div class="tot" style="border-top:0;margin-top:0"><span style="font-weight:700">Total con IVA</span><b>${col(t.total)}</b></div>
    ${barraCupon(t)}
    <small style="color:var(--gris);margin:2px 0 10px">Precios de la lista ${esc(c?.lista||"")}, calculados por Odoo</small>
