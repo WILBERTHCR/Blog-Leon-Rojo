@@ -188,7 +188,7 @@ function hayAjustes(){return S.carrito.some(l=>(l.bonif&&l.libre)||(!l.bonif&&(l
 function ajustar(i){const l=S.carrito[i],p=S.precios[l?.id];if(!l||!p||p.precio==null)return;
   modal(`<h2>Precio, descuento o bonificación</h2><p><b>${esc(l.nombre)}</b><br><span style="color:var(--gris)">Precio de lista: ${col(p.precio)} sin IVA</span></p>
   <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Precio unitario sin IVA</span><input id="ajP" inputmode="decimal" value="${l.precio!=null?l.precio:p.precio}" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
-  <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Descuento % (máximo 10)</span><input id="ajD" inputmode="decimal" value="${l.desc||0}" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
+  <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Descuento %</span><input id="ajD" inputmode="decimal" value="${l.desc||0}" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
   <div class="acc"><button class="btn b-gris" onclick="S.carrito[${i}].precio=null;S.carrito[${i}].desc=0;cerrarModal();pintarPedido()">Volver al de lista</button><button class="btn b-rojo" onclick="guardarAjuste(${i})">Guardar</button></div>
   <div style="border-top:1px solid #ddd;margin-top:14px;padding-top:10px"><span class="lbl" style="color:#1d4ed8">🎁 Bonificación (va en ₡0, con motivo)</span>
    <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><input id="ajB" inputmode="decimal" value="1" onfocus="this.select()" style="width:90px;height:48px;font-size:20px;padding:0 10px;border:1px solid #ccc;border-radius:10px">
@@ -204,16 +204,16 @@ function bonificar(i,toda){const l=S.carrito[i];if(!l)return;
 function descTodo(){const n=S.carrito.filter(l=>!l.bonif).length;if(!n)return;
   const ya=S.carrito.find(l=>!l.bonif&&l.desc>0)?.desc||0;
   modal(`<h2>Descuento a todo el pedido</h2><p>Se aplica a las <b>${n} líneas</b> (no a las bonificaciones). Después puede quitárselo a una línea con <b>₡ %</b> → Descuento 0.</p>
-  <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Descuento % (máximo 10)</span><input id="dT" inputmode="decimal" value="${ya||""}" placeholder="Ej.: 5" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
+  <label style="display:flex;flex-direction:column;gap:4px;margin:10px 0"><span class="lbl">Descuento %</span><input id="dT" inputmode="decimal" value="${ya||""}" placeholder="Ej.: 5" onfocus="this.select()" style="height:52px;font-size:20px;padding:0 12px;border:1px solid #ccc;border-radius:10px"></label>
   <div class="acc"><button class="btn b-gris" onclick="aplicarDescTodo(0)">Quitar a todas</button><button class="btn b-rojo" onclick="aplicarDescTodo(Number(String($('dT').value).replace(',','.')))">Aplicar a todas</button></div>`);
   setTimeout(()=>$("dT")?.focus(),50)}
-function aplicarDescTodo(d){if(!(d>=0&&d<=10)){toast("El descuento máximo es 10 %.");return}
+function aplicarDescTodo(d){if(!(d>=0&&d<100)){toast("El descuento debe ser menor a 100 %. Para regalar use Bonificación.");return}
   d=Math.round(d*100)/100;S.carrito.forEach(l=>{if(!l.bonif)l.desc=d});cerrarModal();pintarPedido();
   toast(d?`Descuento de ${d} % aplicado a todas las líneas. Escriba el motivo abajo.`:"Se quitó el descuento a todas las líneas.",4000)}
 function guardarAjuste(i){const l=S.carrito[i],p=S.precios[l.id];
   const np=Number(String($("ajP").value).replace(",",".")),d=Number(String($("ajD").value).replace(",",".")||0);
   if(!(np>0)){toast("Escriba un precio válido.");return}
-  if(!(d>=0&&d<=10)){toast("El descuento máximo es 10 %.");return}
+  if(!(d>=0&&d<100)){toast("El descuento debe ser menor a 100 %. Para regalar use Bonificación.");return}
   l.precio=Math.abs(np-p.precio)<0.005?null:Math.round(np*100)/100;l.desc=Math.round(d*100)/100;cerrarModal();pintarPedido()}
 function totales(){let sub=0,iva=0,falta=false;
   for(const l of S.carrito){const p=S.precios[l.id];if(!p||p.precio==null){falta=true;continue}if(l.bonif)continue;const s=precioLinea(l)*l.cant;sub+=s;iva+=s*(p.iva||0)/100}

@@ -243,7 +243,7 @@ case 'crear':
     // Bonificaciones: las de kit (regalo del kit, hasta la cantidad de kits) y las libres (9 dic 2026: cualquier producto, con motivo)
     $regalos = [];
     foreach ($D['kits'] as $k) $regalos[(int)$k['regalo'][0]] = true;
-    // Descuento (máx. 10 % por línea) y precio libre, con motivo obligatorio (decisión del usuario, 7 dic 2026)
+    // Descuento libre (sin tope desde 14 dic 2026, pedido del usuario) y precio libre, con motivo obligatorio (decisión del usuario, 7 dic 2026)
     $orden = []; $ajustes = [];
     foreach ($ls as $l) {
         $id = (int)$l['id']; $bon = !empty($l['bonif']);
@@ -259,7 +259,7 @@ case 'crear':
                 if (abs($np - $lista) >= 0.01) $pu = $np;
             }
             $desc = round((float)($l['desc'] ?? 0), 2);
-            if ($desc < 0 || $desc > 10) fail('El descuento máximo es 10 % por línea.');
+            if ($desc < 0 || $desc >= 100) fail('El descuento debe ser menor a 100 %. Para regalar use Bonificación.');
             if ($pu !== $lista || $desc > 0) $ajustes[] = ['producto' => $p[$id]['nombre'], 'cant' => (float)$l['cant'], 'lista' => $lista, 'precio' => $pu, 'desc' => $desc];
         }
         $orden[] = [0, 0, ['product_id' => $id, 'name' => $p[$id]['nombre'], 'product_uom_qty' => (float)$l['cant'], 'product_uom' => $p[$id]['uom'],
