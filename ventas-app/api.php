@@ -187,6 +187,7 @@ case 'cliente':
     out(['ok' => true, 'cliente' => [
         'id' => $c['id'], 'nombre' => $c['name'], 'dir' => trim(implode(', ', array_filter([$c['street'], $c['street2'], $c['city'], m2o($c['state_id'])]))),
         'lista' => preg_replace('/\s*\(CRC\)$/', '', m2o($c['property_product_pricelist'])), 'plazo' => m2o($c['property_payment_term_id']) ?: 'Contado',
+        'credito' => m2oid($c['property_payment_term_id']) && m2oid($c['property_payment_term_id']) !== (int)($D['contado_term'] ?? 1),
         'tel' => $c['mobile'] ?: $c['phone'] ?: '', 'correo' => $c['email'] ?: '',
     ], 'cuenta' => $ab['totales'], 'abiertas' => count($ab['facturas']), 'siempre' => array_slice($siempre, 0, 4), 'nunca' => $nunca,
        'kits' => $kits, 'cupon' => $cup, 'ultimo' => $ultimo, 'ultimoNum' => $h['pedidos'][0]['name'] ?? null]);
@@ -267,6 +268,8 @@ case 'crear':
     }
     $motivo = trim(mb_substr((string)($in['motivo'] ?? ''), 0, 500));
     if ($ajustes && mb_strlen($motivo) < 4) fail('Escriba el motivo del descuento, precio o bonificación.');
+    // Pedido de contado para un cliente con crédito (15 dic 2026): plazo «Pago inmediato» solo en esta cotización
+    $contado = !empty($in['contado']); $contadoId = (int)($D['contado_term'] ?? 1);
     $editar = trim((string)($in['editar'] ?? ''));
     $cambios = '';
     if ($editar !== '') {
@@ -290,18 +293,20 @@ case 'crear':
         $st = ex('sale.order', 'read', [[(int)$ed['id']]], ['fields' => ['state']]);
         if (!in_array($st[0]['state'] ?? '', ['draft', 'sent'], true)) fail('La oficina acaba de confirmar ' . $editar . '. No se cambió nada; pídale a facturación el cambio.');
         $cmd = array_map(fn($i) => [2, (int)$i, 0], $ed['order_line']);
-        ex('sale.order', 'write', [[(int)$ed['id']], ['order_line' => array_merge($cmd, $orden)]]);
+        $plazo = $contado ? $contadoId : (m2oid($c['property_payment_term_id']) ?: $contadoId);
+        ex('sale.order', 'write', [[(int)$ed['id']], ['order_line' => array_merge($cmd, $orden), 'payment_term_id' => $plazo]]);
         $soId = (int)$ed['id'];
     } else {
     $vals = ['partner_id' => (int)$c['id'], 'user_id' => $AUID, 'pricelist_id' => plId($c), 'order_line' => $orden];
     if (m2oid($c['property_payment_term_id'])) $vals['payment_term_id'] = m2oid($c['property_payment_term_id']);
+    if ($contado) $vals['payment_term_id'] = $contadoId;
     $u = ex('res.users', 'read', [[$AUID]], ['fields' => ['sale_team_id']]);
     if ($u && m2oid($u[0]['sale_team_id'])) $vals['team_id'] = m2oid($u[0]['sale_team_id']);
     $soId = (int)ex('sale.order', 'create', [$vals]);
     }
     $nota = trim(mb_substr((string)($in['nota'] ?? ''), 0, 1000));
     $msg = ($editar !== '' ? '<b>✏ Cotización CORREGIDA</b> desde la app de ventas por ' . e($ANOM) . '.' . ($cambios ? '<ul>' . $cambios . '</ul>' : ' (sin cambios de cantidades)') :
-        'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.') . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
+        'Cotización hecha desde la app de ventas por ' . e($ANOM) . '.') . ($contado ? '<br><b>💵 DE CONTADO</b> (el cliente tiene crédito, pero este pedido es de contado).' : '') . ($nota !== '' ? '<br><b>Nota para alistado:</b> ' . nl2br(e($nota)) : '');
     if ($ajustes) {
         $msg .= '<br><b>⚠ Descuentos, precios o bonificaciones del agente:</b><ul>';
         foreach ($ajustes as $a) if (!empty($a['bonif'])) $msg .= '<li>🎁 <b>Bonificación</b>: ' . e($a['producto']) . ' (cant. ' . e((string)$a['cant']) . ', lista ₡' . number_format($a['lista'], 2) . ' c/u)</li>'; else $msg .= '<li>' . e($a['producto']) . ' (cant. ' . e((string)$a['cant']) . '): lista ₡' . number_format($a['lista'], 2) .
@@ -355,7 +360,7 @@ case 'pedidos':
 case 'pedido':
     $num = trim((string)($in['num'] ?? ''));
     $so = ex('sale.order', 'search_read', [[['name', '=', $num]]],
-        ['fields' => ['name', 'partner_id', 'date_order', 'amount_untaxed', 'amount_tax', 'amount_total', 'state', 'invoice_ids', 'create_uid', 'user_id'], 'limit' => 1]);
+        ['fields' => ['name', 'partner_id', 'date_order', 'amount_untaxed', 'amount_tax', 'amount_total', 'state', 'invoice_ids', 'create_uid', 'user_id', 'payment_term_id'], 'limit' => 1]);
     if (!$so) fail('Ese pedido no existe.', 404);
     $so = $so[0];
     // Puede verlo si es suyo o si el cliente es de su cartera
@@ -384,7 +389,7 @@ case 'pedido':
     }
     $pc = ex('res.partner', 'read', [[m2oid($so['partner_id'])]], ['fields' => ['mobile', 'phone', 'email']])[0] ?? [];
     out(['ok' => true, 'pedido' => ['num' => $so['name'], 'cliente' => m2o($so['partner_id']), 'fecha' => $so['date_order'], 'estado' => $so['state'],
-        'editable' => $editable, 'clienteId' => m2oid($so['partner_id']),
+        'editable' => $editable, 'clienteId' => m2oid($so['partner_id']), 'contado' => m2oid($so['payment_term_id']) === (int)($D['contado_term'] ?? 1), 'plazo' => m2o($so['payment_term_id']),
         'sub' => (float)$so['amount_untaxed'], 'iva' => (float)$so['amount_tax'], 'total' => (float)$so['amount_total'],
         'tel' => ($pc['mobile'] ?? '') ?: ($pc['phone'] ?? '') ?: '', 'correo' => ($pc['email'] ?? '') ?: '',
         'cotLink' => $so['state'] === 'cancel' ? '' : 'https://' . ($_SERVER['HTTP_HOST'] ?? 'ventas.quimicasarji.com') . '/cot.php?t=' . firmar('cot', (int)$so['id'], 30)],

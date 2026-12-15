@@ -60,6 +60,7 @@ return [
     ],
 
     'sinpe' => '8994-4763',
+    'contado_term' => 1,   // id del plazo «Immediate Payment» en Odoo (pedidos de contado)
     // Cuentas para pagar (las mismas de la Factura LEON ROJO), todas a nombre de Químicas ARJI WGAC S.A.
     'cuentas' => [
         ['Banco Nacional', 'CR33015104710010010454'],

@@ -133,7 +133,7 @@ function panelCliente(){
    <button class="btn b-rojo" style="height:58px;font-size:18px;margin-top:8px" onclick="empezar(false)">Empezar pedido →</button>`;
 }
 function empezar(repetir){
-  S.editar=null;S.carrito=[];S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+  S.editar=null;S.contado=false;S.carrito=[];S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);
   if(repetir)S.sel.ultimo.forEach(l=>agregar(l.id,l.cant,false,null,true));
   S.vista="pedido";render();window.scrollTo(0,0);
   hacer(async()=>{
@@ -239,7 +239,7 @@ document.addEventListener("focusout",()=>setTimeout(()=>{if(S.derPend&&S.vista==
 
 // ---------- borrador: el pedido se guarda en la tablet por si la página se recarga o se cae la señal ----------
 function guardarBorrador(){try{
-  if(S.vista==="pedido"&&S.carrito.length&&S.sel)localStorage.setItem("ventas_borrador",JSON.stringify({ag:S.agente,t:Date.now(),sel:S.sel,carrito:S.carrito,nota:S.nota,motivo:S.motivo,clave:S.clave,editar:S.editar||null}));
+  if(S.vista==="pedido"&&S.carrito.length&&S.sel)localStorage.setItem("ventas_borrador",JSON.stringify({ag:S.agente,t:Date.now(),sel:S.sel,carrito:S.carrito,nota:S.nota,motivo:S.motivo,clave:S.clave,editar:S.editar||null,contado:!!S.contado}));
   else if(!S.carrito.length)localStorage.removeItem("ventas_borrador")}catch(e){}}
 // Si la página se va a recargar o cerrar con un pedido a medias, el navegador pregunta antes («¿Salir del sitio?»)
 window.addEventListener("beforeunload",e=>{if(S.vista==="pedido"&&S.carrito.length&&!S.saliendo){guardarBorrador();e.preventDefault();e.returnValue=""}});
@@ -249,7 +249,7 @@ function revisarBorrador(){let b=null;try{b=JSON.parse(localStorage.getItem("ven
   modal(`<h2>${b.editar?"Tiene una corrección sin guardar":"Tiene un pedido sin enviar"}</h2><p><b>${esc(b.sel.cliente.nombre)}</b>${b.editar?" · "+esc(b.editar.num):""} · ${b.carrito.length} líneas</p><p style="font-size:14px;color:var(--gris)">Quedó guardado en esta tablet.</p>
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal();borrarBorrador()">Borrarlo</button><button class="btn b-rojo" onclick="cerrarModal();seguirBorrador()">Seguir con el pedido</button></div>`)}
 function seguirBorrador(){let b=null;try{b=JSON.parse(localStorage.getItem("ventas_borrador")||"null")}catch(e){};if(!b)return;
-  S.sel=b.sel;S.editar=b.editar||null;S.carrito=b.carrito;S.nota=b.nota||"";S.motivo=b.motivo||"";S.clave=b.clave||Date.now().toString(36);S.precios={};S.vista="pedido";render();window.scrollTo(0,0);
+  S.sel=b.sel;S.editar=b.editar||null;S.contado=!!b.contado;S.carrito=b.carrito;S.nota=b.nota||"";S.motivo=b.motivo||"";S.clave=b.clave||Date.now().toString(36);S.precios={};S.vista="pedido";render();window.scrollTo(0,0);
   hacer(async()=>{if(!S.productos){const j=await api("productos");S.productos=j.productos}
     await traerPrecios(S.carrito.map(l=>l.id));render()})}
 function cats(){const s=new Set((S.productos||[]).map(grupo));return ["Todos",...[...GRUPOS.map(g=>g[0]),"Seguridad","Tubería","Otros"].filter(g=>s.has(g))]}
@@ -289,6 +289,8 @@ function panelCarrito(){
     return `<div class="lin"><div class="n"><b>${esc(l.nombre)}</b><small>${p&&p.precio!=null?(l.bonif?"₡ 0 ":col(precioLinea(l)*l.cant)+" "):"Calculando precio… "}${l.bonif?`<span class="bon">${l.libre?"🎁 Bonificación":"Bonificación"}</span>`:""}${!l.bonif&&l.precio!=null?` <span class="bon" style="background:#fff3cd;color:#7a5a00">Precio ${col(l.precio)} (lista ${col(p.precio)})</span>`:""}${!l.bonif&&l.desc>0?` <span class="bon" style="background:#fff3cd;color:#7a5a00">−${l.desc} %</span>`:""}</small></div>
     <div class="qty"><button aria-label="Quitar uno" onclick="cambiar(${i},-1)">−</button><input inputmode="decimal" value="${l.cant}" onfocus="this.select()" onclick="this.select()" onchange="fijar(${i},this.value)" onkeydown="if(event.key==='Enter')this.blur()" ${l.bonif&&!l.libre?"readonly":""}><button aria-label="Agregar uno" onclick="cambiar(${i},1)">+</button>${!l.bonif&&p&&p.precio!=null?`<button aria-label="Precio y descuento" title="Precio y descuento" onclick="ajustar(${i})" style="font-size:14px;width:auto;padding:0 8px">₡ %</button>`:""}<button aria-label="Quitar la línea" title="Quitar" onclick="quitar(${i})" style="background:#fdecee;color:var(--rojo2)">✕</button></div></div>`}).join("");
   return `${S.editar?`<div style="background:#fff3cd;color:#7a5a00;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-weight:700">✏ Corrigiendo la cotización ${esc(S.editar.num)}</div>`:""}<span class="lbl">Pedido para</span><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><b style="font-size:19px">${esc(c?.nombre||"")}</b></div>
+   ${c?.credito?`<div style="display:flex;align-items:center;gap:6px;margin:2px 0 8px;flex-wrap:wrap"><span class="lbl" style="margin:0">Condición</span>
+     <button class="chipb ${!S.contado?"on":""}" onclick="S.contado=false;pintarPedido()">Crédito (${esc(c.plazo)})</button><button class="chipb ${S.contado?"on":""}" onclick="S.contado=true;pintarPedido()">💵 Contado</button></div>`:""}
    ${S.carrito.length>=4?`<div class="atajo"><b>${S.carrito.length} líneas · ${col(t.total)}</b><button id="btnAt" ${bloqueado?"disabled":""} onclick="confirmar()">${S.editar?"Guardar corrección":"Enviar a oficina"} →</button></div>`:""}
    <div class="lineas">${ls||`<div class="vacio">Agregue productos del catálogo.</div>`}</div>
    <label style="display:flex;flex-direction:column;gap:4px;margin-top:8px"><span class="lbl">Notas para alistado</span><textarea rows="2" placeholder="Ej.: entregar en la bodega de atrás" oninput="S.nota=this.value">${esc(S.nota)}</textarea></label>
@@ -302,11 +304,11 @@ function panelCarrito(){
 function confirmar(){const t=totales();
   if(S.editar)return modal(`<h2>¿Guardar la corrección de ${esc(S.editar.num)}?</h2><p>Cliente: <b>${esc(S.sel.cliente.nombre)}</b><br>${S.carrito.length} líneas · Total con IVA <b>${col(t.total)}</b></p><p style="font-size:14px;color:var(--gris)">La misma cotización se actualiza en Odoo y queda anotado qué cambió. Si la oficina ya la confirmó, no se cambia nada.</p>
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Revisar otra vez</button><button class="btn b-rojo" onclick="enviar()">Sí, guardar</button></div>`);
-  modal(`<h2>¿Enviar la cotización?</h2><p>Cliente: <b>${esc(S.sel.cliente.nombre)}</b><br>${S.carrito.length} líneas · Total con IVA <b>${col(t.total)}</b></p><p style="font-size:14px;color:var(--gris)">Queda en Odoo como cotización a su nombre. La oficina la revisa y la confirma para que pase a alisto.</p>
+  modal(`<h2>¿Enviar la cotización?</h2><p>Cliente: <b>${esc(S.sel.cliente.nombre)}</b><br>${S.carrito.length} líneas · Total con IVA <b>${col(t.total)}</b>${S.sel.cliente.credito?`<br>Condición: <b>${S.contado?"💵 CONTADO":"Crédito ("+esc(S.sel.cliente.plazo)+")"}</b>`:""}</p><p style="font-size:14px;color:var(--gris)">Queda en Odoo como cotización a su nombre. La oficina la revisa y la confirma para que pase a alisto.</p>
   <div class="acc"><button class="btn b-gris" onclick="cerrarModal()">Revisar otra vez</button><button class="btn b-rojo" onclick="enviar()">Sí, enviar</button></div>`)}
 function enviar(){cerrarModal();hacer(async()=>{
-  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,editar:S.editar?.num||"",nota:S.nota,motivo:hayAjustes()?S.motivo:"",lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif,libre:!!(l.bonif&&l.libre),precio:l.bonif?null:(l.precio??null),desc:l.bonif?0:(l.desc||0)}))});
-  S.carrito=[];S.nota="";S.motivo="";S.editar=null;S.vista="clientes";borrarBorrador();render();
+  const j=await api("crear",{cliente:S.sel.cliente.id,clave:S.clave,editar:S.editar?.num||"",contado:!!(S.contado&&S.sel?.cliente?.credito),nota:S.nota,motivo:hayAjustes()?S.motivo:"",lineas:S.carrito.map(l=>({id:l.id,cant:l.cant,bonif:l.bonif,libre:!!(l.bonif&&l.libre),precio:l.bonif?null:(l.precio??null),desc:l.bonif?0:(l.desc||0)}))});
+  S.carrito=[];S.nota="";S.motivo="";S.editar=null;S.contado=false;S.vista="clientes";borrarBorrador();render();
   modal(`<h2>${j.corregida?"Cotización corregida":"Cotización enviada"}</h2><p>${j.corregida?"Se actualizó":"Quedó en Odoo como"} <b>${esc(j.pedido)}</b> por ${col(j.total)}. La oficina la confirma para que pase a alisto.</p>
    <p style="font-size:15px">Mándele el PDF a facturación para que la confirme y, si quiere, también al cliente.</p>
    <div class="acc" style="justify-content:flex-start"><a class="btn b-blanco" style="display:flex;align-items:center;text-decoration:none" href="${esc(j.cotLink)}" target="_blank" rel="noopener">Ver PDF</a>${botonFact(j.cotLink,j.pedido,j.cliente,j.total,j.corregida)}${botonCli(j.cotLink,"cotización "+j.pedido,j.total)}${botonArchivo(j.cotLink,"Cotizacion "+j.pedido+" - "+j.cliente,"Cotización "+j.pedido+" de Químicas ARJI")}<button class="btn b-gris" onclick="cerrarModal()">Listo</button></div>`);
@@ -348,7 +350,7 @@ function corregir(){const d=S.det,p=d.pedido;if(!p.editable)return;hacer(async()
   const c=await api("cliente",{id:p.clienteId});S.sel=c;S.selId=p.clienteId;
   if(!S.productos){const j=await api("productos");S.productos=j.productos}
   S.carrito=d.lineas.map(l=>({id:l.pid,cant:l.cant,bonif:!!l.bonif,libre:!!l.bonif,kit:null,nombre:l.nombre,_pu:l.precio,desc:l.bonif?0:(l.desc||0),precio:null}));
-  S.editar={num:p.num};S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);S.precios={};
+  S.editar={num:p.num};S.contado=!!p.contado;S.nota="";S.motivo="";S.clave=Date.now().toString(36)+Math.random().toString(36).slice(2,10);S.precios={};
   await traerPrecios(S.carrito.map(l=>l.id));
   S.carrito.forEach(l=>{const pr=S.precios[l.id];if(!l.bonif&&pr&&pr.precio!=null&&Math.abs(l._pu-pr.precio)>=0.01)l.precio=l._pu;delete l._pu});
   if(hayAjustes())S.motivo="Mismo motivo de la cotización original";
