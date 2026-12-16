@@ -49,5 +49,50 @@
 <g:mpn>muriatico29-galon</g:mpn>
 <g:google_product_category>632</g:google_product_category>
 </item>
+<item>
+<g:id>muriatico36-medio-litro</g:id>
+<g:item_group_id>muriatico36</g:item_group_id>
+<title>Super Ácido Muriático 36% Leon Rojo - 1/2 litro</title>
+<description>Super Ácido Muriático 36% León Rojo, fabricado en Costa Rica. Precio sugerido al público con IVA incluido. Pedidos por WhatsApp 8994-4763.</description>
+<link>https://quimicasarji.com/productos/super-acido-muriatico-36/</link>
+<g:image_link>https://quimicasarji.com/productos/img/super-acido-muriatico-36-leon-rojo-medio-litro.jpg</g:image_link>
+<g:availability>in_stock</g:availability>
+<g:price>805.00 CRC</g:price>
+<g:brand>Leon Rojo</g:brand>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+<g:mpn>muriatico36-medio-litro</g:mpn>
+<g:google_product_category>632</g:google_product_category>
+</item>
+<item>
+<g:id>muriatico36-litro</g:id>
+<g:item_group_id>muriatico36</g:item_group_id>
+<title>Super Ácido Muriático 36% Leon Rojo - Litro</title>
+<description>Super Ácido Muriático 36% León Rojo, fabricado en Costa Rica. Precio sugerido al público con IVA incluido. Pedidos por WhatsApp 8994-4763.</description>
+<link>https://quimicasarji.com/productos/super-acido-muriatico-36/</link>
+<g:image_link>https://quimicasarji.com/productos/img/super-acido-muriatico-36-leon-rojo-litro.jpg</g:image_link>
+<g:availability>in_stock</g:availability>
+<g:price>1370.00 CRC</g:price>
+<g:brand>Leon Rojo</g:brand>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+<g:mpn>muriatico36-litro</g:mpn>
+<g:google_product_category>632</g:google_product_category>
+</item>
+<item>
+<g:id>muriatico36-galon</g:id>
+<g:item_group_id>muriatico36</g:item_group_id>
+<title>Super Ácido Muriático 36% Leon Rojo - Galón</title>
+<description>Super Ácido Muriático 36% León Rojo, fabricado en Costa Rica. Precio sugerido al público con IVA incluido. Pedidos por WhatsApp 8994-4763.</description>
+<link>https://quimicasarji.com/productos/super-acido-muriatico-36/</link>
+<g:image_link>https://quimicasarji.com/productos/img/super-acido-muriatico-36-leon-rojo-galon.jpg</g:image_link>
+<g:availability>in_stock</g:availability>
+<g:price>2990.00 CRC</g:price>
+<g:brand>Leon Rojo</g:brand>
+<g:condition>new</g:condition>
+<g:identifier_exists>no</g:identifier_exists>
+<g:mpn>muriatico36-galon</g:mpn>
+<g:google_product_category>632</g:google_product_category>
+</item>
 </channel>
 </rss>
