@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /productos/resenas.php
 
 Sitemap: https://quimicasarji.com/sitemap.xml
