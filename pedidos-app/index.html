@@ -10,7 +10,7 @@
 <style>
 :root{--rojo:#b00000;--rojo2:#8a0000;--verde:#13803a;--naranja:#d96c00;--gris:#5b5b5b;--fondo:#eef0f2;--borde:#d3d6da;--negro:#1b1b1b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--fondo);color:var(--negro);user-select:none}
+html,body{margin:0;height:100%;overscroll-behavior-y:none;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--fondo);color:var(--negro);user-select:none}
 button{font:inherit;cursor:pointer;border:none}
 .app{display:flex;flex-direction:column;height:100vh}
 .top{background:#161616;border-bottom:5px solid var(--rojo);color:#fff;display:flex;align-items:center;gap:16px;padding:10px 20px;min-height:64px}
@@ -80,7 +80,8 @@ button{font:inherit;cursor:pointer;border:none}
 .b-ok{width:88px;height:58px;border-radius:12px;background:var(--verde);color:#fff;font-size:30px;font-weight:900}
 .b-otra{width:100px;height:58px;border-radius:12px;background:#eceef1;color:var(--negro);font-size:15px;font-weight:700;line-height:1.15}
 .linea.ok .b-ok{background:#bfe3c9;color:var(--verde)}
-.pie{position:sticky;bottom:0;background:var(--fondo);padding:12px 0 4px;display:flex;justify-content:flex-end;gap:12px}
+.pie{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--fondo);padding:10px 16px calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:flex-end;gap:12px;box-shadow:0 -4px 14px rgba(0,0,0,.12)}
+.main{padding-bottom:110px;overscroll-behavior:contain}
 /* modal */
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50}
 .modal{background:#fff;border-radius:20px;padding:24px 28px;max-width:640px;width:92%;max-height:94vh;overflow:auto}
@@ -141,6 +142,6 @@ button{font:inherit;cursor:pointer;border:none}
   <div class="main" id="main"></div>
 </div>
 <div id="modal"></div>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

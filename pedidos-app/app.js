@@ -270,3 +270,6 @@ function vistaFinal(p){
 setInterval(()=>{if(S.pin&&S.vista==="lista"&&!S.cargando&&!$("modal").innerHTML)cargarLista(true)},20000);
 render();
 if(S.pin)hacer(iniciar);
+
+// Si están alistando un pedido y la página se va a recargar (jalar la pantalla, cerrar), el navegador pregunta antes (18 dic 2026)
+window.addEventListener("beforeunload",e=>{if(S.vista&&S.vista!=="lista"&&S.vista!=="final"&&S.p){e.preventDefault();e.returnValue=""}});
