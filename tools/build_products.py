@@ -29,8 +29,7 @@ def ficha(pid):
 LICENSE = 'https://quimicasarji.com/productos/uso-de-imagenes/'
 # Productos controlados por el ICD (requieren licencia para comprarlos y venderlos) y su alternativa sin licencia
 CTRL = {'muriatico36': ('el Ácido Muriático 29% NC', 'acido-muriatico-29'),
-        'superdesatorador': ('el Desatorador de Cañerías NC', 'desatorador-de-canerias-nc'),
-        'potasa': ('el Desatorador de Cañerías NC', 'desatorador-de-canerias-nc')}
+        'superdesatorador': ('el Desatorador de Cañerías NC', 'desatorador-de-canerias-nc')}
 
 
 def ctrl_note(p):
