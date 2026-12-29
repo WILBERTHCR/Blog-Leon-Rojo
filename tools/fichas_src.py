@@ -127,7 +127,7 @@ F = {
   intro='El Jabón Líquido para Manos León Rojo tiene glicerina y fragancia fresca, para el lavado frecuente de manos en baños, oficinas, restaurantes y la casa.',
   pasos=['Mojate las manos.', 'Aplicá el jabón.', 'Frotá todas las partes de las manos.', 'Enjuagá y secate bien.'],
   seguridad='Uso externo. Evitá el contacto con los ojos y mantenelo fuera del alcance de niños.',
-  faq=[['¿Sirve para dispensadores?', 'Sí. El galón es ideal para rellenar dispensadores de oficinas, restaurantes y comercios.'], ['¿En qué presentaciones viene?', 'En litro y galón.']]),
+  faq=[['¿Sirve para dispensadores?', 'Sí. El galón es ideal para rellenar dispensadores de oficinas, restaurantes y comercios.'], ['¿En qué presentaciones viene?', 'En 1/2 litro, litro y galón.']]),
  'jabonvajillas': dict(
   intro='El Jabón Líquido para Vajillas León Rojo corta la grasa de platos, ollas y utensilios de cocina. Viene en galón, ideal para casas, sodas y restaurantes.',
   pasos=['Aplicá un poco de jabón en la esponja o diluido en agua.', 'Lavá platos, ollas y utensilios.', 'Enjuagá con abundante agua.'],
@@ -190,17 +190,17 @@ F = {
   intro='El Canfín León Rojo es keroseno para encendido, lámparas y limpieza de piezas.',
   pasos=['Usalo en un lugar ventilado y lejos de llamas abiertas.', 'Para limpiar piezas, sumergilas o frotalas con una brocha.', 'Dejá secar bien las piezas antes de usarlas.', 'Cerrá bien el envase.'],
   seguridad=SOLV + ' Nunca lo guardés en botellas de bebidas.',
-  faq=[['¿Canfín es lo mismo que keroseno?', 'Sí, canfín es como se le dice al keroseno en Costa Rica.'], ['¿En qué presentaciones viene?', 'En litro y galón.']]),
+  faq=[['¿Canfín es lo mismo que keroseno?', 'Sí, canfín es como se le dice al keroseno en Costa Rica.'], ['¿En qué presentaciones viene?', 'En 1/2 litro, litro y galón.']]),
  'arjibond': dict(
   intro='El Arji Bond León Rojo es un aditivo acrílico para repellos, morteros y concretos. Mejora la adherencia y la durabilidad, y se usa como puente de adherencia.',
   pasos=['Limpiá la superficie de polvo, grasa y partes sueltas.', 'Usalo según la proporción que indica la etiqueta para cada trabajo.', 'Aplicá la mezcla o el puente de adherencia.', 'Seguí los tiempos de la etiqueta antes de continuar.'],
   seguridad='Usá guantes y lentes al mezclar. Evitá el contacto con ojos y mantenelo fuera del alcance de niños. Leé la etiqueta.',
-  faq=[['¿Para qué sirve el puente de adherencia?', 'Ayuda a que el repello o el concreto nuevo se pegue bien a la superficie existente.'], ['¿En qué presentaciones viene?', 'En litro y galón.']]),
+  faq=[['¿Para qué sirve el puente de adherencia?', 'Ayuda a que el repello o el concreto nuevo se pegue bien a la superficie existente.'], ['¿En qué presentaciones viene?', 'En 1/2 litro, litro y galón.']]),
  'acril800': dict(
   intro='El Super Acril-800 León Rojo es un aditivo acrílico para repellos, estucos y concretos. También sirve como sellador y para resanes.',
   pasos=['Limpiá la superficie de polvo y partes sueltas.', 'Usalo según la proporción que indica la etiqueta para cada trabajo.', 'Aplicá la mezcla o el sellador.', 'Respetá los tiempos de secado de la etiqueta.'],
   seguridad='Usá guantes y lentes al mezclar. Evitá el contacto con ojos y mantenelo fuera del alcance de niños. Leé la etiqueta.',
-  faq=[['¿Sirve como sellador?', 'Sí, además de aditivo para repellos, estucos y concretos.'], ['¿En qué presentaciones viene?', 'En litro y galón.']]),
+  faq=[['¿Sirve como sellador?', 'Sí, además de aditivo para repellos, estucos y concretos.'], ['¿En qué presentaciones viene?', 'En 1/2 litro, litro y galón.']]),
  'tapagoteras': dict(
   intro='El Tapagoteras en Pasta León Rojo sella goteras en techos, canoas y uniones de lámina. Es de fácil aplicación, rápido y efectivo.',
   pasos=['Trabajá en seco: limpiá y secá la zona de la gotera.', 'Retirá óxido y partes sueltas.', 'Aplicá la pasta con espátula o brocha, cubriendo bien la unión o el hueco.', 'Dejá secar según la etiqueta antes de que llueva.'],
@@ -245,22 +245,22 @@ F = {
   intro='El Pentacell Concentrado León Rojo es un preservante para maderas soluble en solvente, de uso industrial, para aserraderos y construcción en madera.',
   pasos=['Usá equipo de protección completo.', 'Prepará el producto según la etiqueta.', 'Aplicalo sobre madera limpia con brocha o por inmersión.', 'Dejá secar en un lugar ventilado.'],
   seguridad=PRES_MAD + ' Producto inflamable: mantenelo lejos de llamas.',
-  faq=[['¿Es para uso casero?', 'Es de uso industrial. Para uso en casa está el Pentacell soluble en agua.'], ['¿En qué presentaciones viene?', 'En litro y galón.']]),
+  faq=[['¿Es para uso casero?', 'Es de uso industrial. Para uso en casa está el Pentacell soluble en agua.'], ['¿En qué presentaciones viene?', 'En 1/2 litro, litro y galón.']]),
  'kontrolwood': dict(
   intro='El Kontrol Wood León Rojo es un preservante concentrado para maderas de uso industrial, para aserraderos y madera estructural.',
   pasos=['Usá equipo de protección completo.', 'Prepará el producto según la etiqueta.', 'Aplicalo sobre madera limpia.', 'Dejá secar en un lugar ventilado.'],
   seguridad=PRES_MAD,
-  faq=[['¿Es para uso casero?', 'Es de uso industrial, para aserraderos y madera estructural.'], ['¿En qué presentaciones viene?', 'En litro y galón.']]),
+  faq=[['¿Es para uso casero?', 'Es de uso industrial, para aserraderos y madera estructural.'], ['¿En qué presentaciones viene?', 'En 1/2 litro, litro y galón.']]),
  'arjibor': dict(
   intro='El Arjibor León Rojo es un preservante que protege la madera contra insectos y hongos. Es ideal para decks, terrazas y muebles de exterior.',
   pasos=['Usá guantes y lentes.', 'Prepará el producto según la etiqueta.', 'Aplicalo con brocha sobre madera limpia y seca.', 'Dejá secar antes de pintar o barnizar.'],
   seguridad=PRES_MAD,
-  faq=[['¿Dónde se usa?', 'En decks, terrazas y muebles de exterior.'], ['¿En qué presentaciones viene?', 'En litro y galón.']]),
+  faq=[['¿Dónde se usa?', 'En decks, terrazas y muebles de exterior.'], ['¿En qué presentaciones viene?', 'En 1/2 litro, litro y galón.']]),
  'arjicromo': dict(
   intro='El Arjicromo León Rojo es un preservante para madera de exteriores y construcción, como fachadas de madera.',
   pasos=['Usá guantes, lentes y ropa de trabajo.', 'Prepará el producto según la etiqueta.', 'Aplicalo con brocha o por inmersión sobre madera limpia.', 'Dejá secar antes de instalar.'],
   seguridad=PRES_MAD,
-  faq=[['¿Dónde se usa?', 'En madera de exteriores, fachadas y construcción.'], ['¿En qué presentaciones viene?', 'En litro y galón.']]),
+  faq=[['¿Dónde se usa?', 'En madera de exteriores, fachadas y construcción.'], ['¿En qué presentaciones viene?', 'En 1/2 litro, litro y galón.']]),
  'clorogranulado': dict(
   intro='El Cloro Granulado León Rojo mantiene el agua de la piscina limpia y libre de bacterias y algas. Se usa en piscinas de casa, hoteles, condominios y jacuzzis.',
   pasos=['Medí el pH y el cloro del agua antes de aplicar.', 'Calculá la cantidad según el volumen de la piscina y lo que indica la etiqueta.', 'Disolvelo primero en un balde con agua (siempre el producto sobre el agua).', 'Repartilo por la piscina con el filtro encendido.', 'Esperá el tiempo que indica la etiqueta antes de bañarse.'],
